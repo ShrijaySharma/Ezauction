@@ -2,7 +2,7 @@ import express from 'express';
 import bcrypt from 'bcrypt';
 import { supabase } from '../supabaseClient.js';
 import { requireSuperAdmin } from '../middleware/auth.js';
-import { refreshAuctionState, clearAdminAnonymousBid, resetTradingWindowState } from '../auctionState.js';
+import { refreshAuctionState, clearAdminAnonymousBid, resetTradingWindowState, clearCachedCurrentPlayer, clearTeamBudgetCache, clearPendingPlayersCache } from '../auctionState.js';
 
 const router = express.Router();
 
@@ -202,6 +202,9 @@ router.post('/auctions/:auctionId/reset', async (req, res) => {
 
     clearAdminAnonymousBid(auctionId);
     resetTradingWindowState(auctionId);
+    clearCachedCurrentPlayer(auctionId);
+    clearTeamBudgetCache(auctionId);
+    clearPendingPlayersCache(auctionId);
     await refreshAuctionState(auctionId);
 
     res.json({ success: true, message: 'Auction data reset. Credentials preserved.' });
@@ -261,6 +264,9 @@ router.delete('/auctions/:auctionId', async (req, res) => {
     if (error) throw error;
     clearAdminAnonymousBid(auctionId);
     resetTradingWindowState(auctionId);
+    clearCachedCurrentPlayer(auctionId);
+    clearTeamBudgetCache(auctionId);
+    clearPendingPlayersCache(auctionId);
     res.json({ success: true, message: `Auction ${auctionId} deleted successfully.` });
   } catch (err) {
     console.error('Delete auction error:', err);

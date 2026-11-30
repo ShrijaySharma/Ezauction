@@ -6,15 +6,31 @@ const tradingWindowStates = new Map();       // auctionId → { isOpen, trades[]
 const adminAnonymousBids = new Map();        // auctionId → { amount, playerId }
 const currentPlayerCaches = new Map();       // auctionId → current player object (full row)
 const teamBudgetCaches = new Map();          // auctionId → Map(teamId → { budget, name, logo })
+const teamCacheVersions = new Map();         // auctionId → monotonic counter guarding warmTeamCache
+const pendingPlayersCaches = new Map();      // auctionId → players[] (AVAILABLE/UNSOLD, used to skip DB query in Phase 6)
+const pendingCacheVersions = new Map();      // auctionId → monotonic counter preventing stale warm overwrites
+
+function bumpTeamCacheVersion(auctionId) {
+    const key = String(auctionId);
+    teamCacheVersions.set(key, (teamCacheVersions.get(key) || 0) + 1);
+}
 
 // Internal: warm team budget cache (fire-and-forget, non-blocking)
 async function warmTeamCache(auctionId) {
+    const key = String(auctionId);
+    const startVersion = teamCacheVersions.get(key) || 0;
     try {
         const { data: teams } = await supabase.from('teams').select('id, budget, name, logo').eq('auction_id', auctionId);
+        // Discard stale snapshot if a budget mutation occurred while DB query was in flight
+        if ((teamCacheVersions.get(key) || 0) !== startVersion) return;
         if (teams && teams.length > 0) {
-            if (!teamBudgetCaches.has(auctionId)) teamBudgetCaches.set(auctionId, new Map());
-            const map = teamBudgetCaches.get(auctionId);
-            teams.forEach(t => map.set(String(t.id), { budget: t.budget, name: t.name, logo: t.logo }));
+            if (!teamBudgetCaches.has(key)) teamBudgetCaches.set(key, new Map());
+            const map = teamBudgetCaches.get(key);
+            teams.forEach(t => {
+                if (!map.has(String(t.id))) {
+                    map.set(String(t.id), { budget: t.budget, name: t.name, logo: t.logo });
+                }
+            });
         }
     } catch (e) { /* non-critical — mark-player falls back to DB */ }
 }
@@ -78,7 +94,7 @@ export async function refreshAuctionState(auctionId) {
                 broadcast_config: bCfg
             });
             // Warm team budget cache in background — non-blocking, no await
-            if (!teamBudgetCaches.has(auctionId)) warmTeamCache(auctionId);
+            if (!teamBudgetCaches.has(String(auctionId))) warmTeamCache(auctionId);
         } else {
             // Create it if missing
             console.warn(`[Cache:${auctionId}] Auction state not found. Initializing...`);
@@ -218,20 +234,101 @@ export function clearCachedCurrentPlayer(auctionId) {
 // ─── Team Budget Cache (per auction) ─────────────────────────────────────────
 // Stores Map(teamId → { budget, name, logo }) for instant budget lookups
 export function setCachedTeamBudget(auctionId, teamId, teamData) {
-    if (!teamBudgetCaches.has(auctionId)) teamBudgetCaches.set(auctionId, new Map());
-    teamBudgetCaches.get(auctionId).set(String(teamId), teamData);
+    const key = String(auctionId);
+    bumpTeamCacheVersion(key);
+    if (!teamBudgetCaches.has(key)) teamBudgetCaches.set(key, new Map());
+    teamBudgetCaches.get(key).set(String(teamId), teamData);
 }
 export function getCachedTeam(auctionId, teamId) {
-    return teamBudgetCaches.get(auctionId)?.get(String(teamId)) ?? null;
+    return teamBudgetCaches.get(String(auctionId))?.get(String(teamId)) ?? null;
 }
 export function updateCachedTeamBudget(auctionId, teamId, newBudget) {
-    const map = teamBudgetCaches.get(auctionId);
+    const key = String(auctionId);
+    bumpTeamCacheVersion(key);
+    const map = teamBudgetCaches.get(key);
     if (map) {
         const existing = map.get(String(teamId));
         if (existing) map.set(String(teamId), { ...existing, budget: newBudget });
     }
 }
 export function clearTeamBudgetCache(auctionId) {
-    teamBudgetCaches.delete(auctionId);
+    const key = String(auctionId);
+    bumpTeamCacheVersion(key);
+    teamBudgetCaches.delete(key);
+}
+
+// Evict a single team from the budget cache (force fresh DB fetch on next sell).
+// Call this after any manual admin budget edit so stale cache can't corrupt calculations.
+export function evictTeamFromCache(auctionId, teamId) {
+    const key = String(auctionId);
+    bumpTeamCacheVersion(key);
+    teamBudgetCaches.get(key)?.delete(String(teamId));
+}
+
+// ─── Pending Players Cache ─────────────────────────────────────────────────────
+// Stores the current list of AVAILABLE/UNSOLD players so mark-player Phase 6
+// can pick the next player without a Supabase round-trip (saves 150-500ms per sell).
+// A version counter guards background fills so an older DB query never overwrites
+// a newer mutation (mark-player / add / edit / delete / reset).
+
+export function getPendingCacheVersion(auctionId) {
+    return pendingCacheVersions.get(String(auctionId)) || 0;
+}
+
+function bumpPendingCacheVersion(auctionId) {
+    const key = String(auctionId);
+    const next = (pendingCacheVersions.get(key) || 0) + 1;
+    pendingCacheVersions.set(key, next);
+    return next;
+}
+
+export function setPendingPlayersCache(auctionId, players) {
+    bumpPendingCacheVersion(auctionId);
+    pendingPlayersCaches.set(String(auctionId), players ? [...players] : []);
+}
+
+export function setPendingPlayersCacheIfVersion(auctionId, players, expectedVersion) {
+    const key = String(auctionId);
+    if (getPendingCacheVersion(key) !== expectedVersion) return false;
+    bumpPendingCacheVersion(key);
+    pendingPlayersCaches.set(key, players ? [...players] : []);
+    return true;
+}
+
+export function getPendingPlayersCache(auctionId) {
+    return pendingPlayersCaches.has(String(auctionId))
+        ? pendingPlayersCaches.get(String(auctionId))
+        : null;
+}
+
+// Remove a permanently-sold player from the pending list
+export function removePlayerFromPendingCache(auctionId, playerId) {
+    const key = String(auctionId);
+    bumpPendingCacheVersion(key);
+    const list = pendingPlayersCaches.get(key);
+    if (list) {
+        pendingPlayersCaches.set(key, list.filter(p => Number(p.id) !== Number(playerId)));
+    }
+}
+
+// Update a player's status in cache (e.g. AVAILABLE → UNSOLD after mark-unsold)
+// Preserves was_unsold ascending order to match DB query behavior.
+export function updatePlayerInPendingCache(auctionId, playerId, updates) {
+    const key = String(auctionId);
+    bumpPendingCacheVersion(key);
+    const list = pendingPlayersCaches.get(key);
+    if (list) {
+        const updated = list.map(p =>
+            Number(p.id) === Number(playerId) ? { ...p, ...updates } : p
+        );
+        updated.sort((a, b) => (a.was_unsold ? 1 : 0) - (b.was_unsold ? 1 : 0));
+        pendingPlayersCaches.set(key, updated);
+    }
+}
+
+export function clearPendingPlayersCache(auctionId) {
+    const key = String(auctionId);
+    bumpPendingCacheVersion(key);
+    pendingPlayersCaches.delete(key);
 }
 

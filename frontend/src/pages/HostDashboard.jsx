@@ -240,6 +240,7 @@ function HostDashboard({ user }) {
     document.addEventListener('click', handleFirstClick);
 
     newSocket.on('player-loaded', (data) => {
+      lastSoldPursePlayerId = null;
       setCurrentPlayer(data.player);
       setHighestBid(null);
       setCurrentBid(data.player ? data.player.base_price : 0);
@@ -297,29 +298,37 @@ function HostDashboard({ user }) {
     });
     // -------------------------------------------------------------------------
 
-    const handlePurseRefresh = () => {
-      loadTeamPurses();
-      loadTeams();
-      setTimeout(() => {
+    let purseRefreshTimer = null;
+    const handlePurseRefresh = (delayMs = 50) => {
+      // Debounce & delay DB verification so rapid socket bursts (player-marked +
+      // team-budget-updated + player-sold) collapse into ONE refresh after DB writes settle,
+      // eliminating 18 redundant DB hits per sale and preventing stale pre-sale reads.
+      if (purseRefreshTimer) clearTimeout(purseRefreshTimer);
+      purseRefreshTimer = setTimeout(() => {
+        purseRefreshTimer = null;
         loadTeamPurses();
         loadTeams();
-      }, 350);
-      setTimeout(() => {
-        loadTeamPurses();
-        loadTeams();
-      }, 800);
+      }, delayMs);
     };
 
+    let lastSoldPursePlayerId = null;
     const handlePlayerSoldPurseUpdate = (data) => {
-      if (data && data.soldToTeam && data.soldPrice != null) {
+      const isDuplicateSaleEvent = data?.playerId != null && lastSoldPursePlayerId === data.playerId;
+      if (data?.playerId != null) {
+        lastSoldPursePlayerId = data.playerId;
+      }
+
+      if (!isDuplicateSaleEvent && data && data.soldToTeam && data.soldPrice != null) {
         setTeamPurses(prev => prev.map(t => {
           if (t.id === data.soldToTeam || t.name === data.soldToTeam) {
+            const currentPlayers = t.players || [];
+            if (currentPlayers.some(p => p.id === data.playerId)) {
+              return t; // Already updated — never double-deduct
+            }
             const newBudget = (t.budget != null) ? Math.max(0, t.budget - Number(data.soldPrice)) : t.budget;
             const newSpent = (t.totalSpent || 0) + Number(data.soldPrice);
             const newBought = (t.playersBought || 0) + 1;
-            const currentPlayers = t.players || [];
-            const exists = currentPlayers.some(p => p.id === data.playerId);
-            const updatedPlayers = exists ? currentPlayers : [
+            const updatedPlayers = [
               ...currentPlayers,
               {
                 id: data.playerId,
@@ -340,8 +349,10 @@ function HostDashboard({ user }) {
           return t;
         }));
       }
-      handlePurseRefresh();
-      loadUnsoldPlayers();
+      handlePurseRefresh(800);
+      if (!isDuplicateSaleEvent) {
+        loadUnsoldPlayers();
+      }
     };
 
     newSocket.on('player-marked', (data) => {
@@ -379,7 +390,7 @@ function HostDashboard({ user }) {
         });
         setTimeout(() => setSoldAnimation(null), 4000);
       } else {
-        handlePurseRefresh();
+        handlePurseRefresh(800);
         loadUnsoldPlayers();
       }
     });
@@ -393,24 +404,26 @@ function HostDashboard({ user }) {
       console.log('[Socket:Host] team-budget-updated', data);
       if (data && data.teamId != null) {
         setTeamPurses(prev => prev.map(t => (String(t.id) === String(data.teamId) || t.name === data.teamId) ? { ...t, budget: data.newBudget } : t));
+        setTeams(prev => prev.map(t => (String(t.id) === String(data.teamId) || t.name === data.teamId) ? { ...t, budget: data.newBudget } : t));
       }
-      handlePurseRefresh();
+      handlePurseRefresh(800);
     });
 
     newSocket.on('player-removed-from-team', () => {
       console.log('[Socket:Host] player-removed-from-team');
-      handlePurseRefresh();
+      lastSoldPursePlayerId = null;
+      handlePurseRefresh(50);
       loadUnsoldPlayers();
     });
 
     newSocket.on('trading-window-update', () => {
       console.log('[Socket:Host] trading-window-update');
-      handlePurseRefresh();
+      handlePurseRefresh(50);
     });
 
     newSocket.on('team-updated', () => {
       console.log('[Socket:Host] team-updated');
-      handlePurseRefresh();
+      handlePurseRefresh(50);
     });
 
     newSocket.on('reconnect', () => {
@@ -422,6 +435,7 @@ function HostDashboard({ user }) {
     });
 
     return () => {
+      if (purseRefreshTimer) clearTimeout(purseRefreshTimer);
       newSocket.close();
     };
   }, []);
