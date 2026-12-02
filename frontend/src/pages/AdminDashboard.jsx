@@ -1282,7 +1282,7 @@ function AdminDashboard({ user }) {
     : [];
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-gray-900 via-gray-800 to-black p-4">
+    <div className="min-h-screen bg-gradient-to-br from-gray-900 via-gray-800 to-black p-2.5 sm:p-4">
       <TradingWindowBanner socket={socket} />
       {/* Connection Error Banner */}
       {connectionError && (
@@ -1292,34 +1292,34 @@ function AdminDashboard({ user }) {
       )}
       <div className="max-w-7xl mx-auto">
         {/* Header */}
-        <div className="bg-gray-800 rounded-lg p-4 mb-4 flex justify-between items-center border border-gray-700">
-          <div className="flex items-center gap-4">
+        <div className="bg-gray-800 rounded-lg p-3 sm:p-4 mb-4 flex flex-wrap justify-between items-center gap-3 border border-gray-700">
+          <div className="flex items-center gap-3 sm:gap-4 min-w-0">
             {/* Hamburger Menu Button */}
             <button
               onClick={() => setShowSidebar(!showSidebar)}
-              className="flex flex-col gap-1.5 p-2 hover:bg-gray-700 rounded-lg transition-colors"
+              className="flex flex-col gap-1.5 p-2 hover:bg-gray-700 rounded-lg transition-colors shrink-0"
               aria-label="Menu"
             >
               <div className="w-6 h-0.5 bg-white"></div>
               <div className="w-6 h-0.5 bg-white"></div>
               <div className="w-6 h-0.5 bg-white"></div>
             </button>
-            <div>
-              <h1 className="text-2xl font-bold text-white">Admin Dashboard</h1>
-              <p className="text-gray-400 text-sm">Welcome, {user.username}</p>
+            <div className="min-w-0">
+              <h1 className="text-lg sm:text-2xl font-bold text-white truncate">Admin Dashboard</h1>
+              <p className="text-gray-400 text-xs sm:text-sm truncate">Welcome, {user.username}</p>
             </div>
           </div>
-          <div className="flex gap-2">
+          <div className="flex gap-2 shrink-0 ml-auto">
 
             <button
               onClick={() => setShowHistory(true)}
-              className="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-lg transition-colors"
+              className="px-3 py-1.5 sm:px-4 sm:py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-lg transition-colors text-xs sm:text-sm font-medium"
             >
               History
             </button>
             <button
               onClick={handleLogout}
-              className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg transition-colors"
+              className="px-3 py-1.5 sm:px-4 sm:py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg transition-colors text-xs sm:text-sm font-medium"
             >
               Logout
             </button>
@@ -1330,7 +1330,7 @@ function AdminDashboard({ user }) {
         {showSidebar && (
           <div className="fixed inset-0 z-40 bg-black/50" onClick={() => setShowSidebar(false)}>
             <div
-              className="fixed left-0 top-0 h-full w-80 bg-gray-800 border-r border-gray-700 shadow-xl flex flex-col justify-between"
+              className="fixed left-0 top-0 h-full w-[85vw] max-w-80 bg-gray-800 border-r border-gray-700 shadow-xl flex flex-col justify-between"
               onClick={(e) => e.stopPropagation()}
             >
               <div className="p-4 border-b border-gray-700 flex justify-between items-center shrink-0">
@@ -1504,37 +1504,37 @@ function AdminDashboard({ user }) {
           {/* Main Player Card */}
           <div className="lg:col-span-2 space-y-4">
             {/* Auction Status */}
-            <div className="bg-gradient-to-br from-gray-800 to-gray-900 rounded-lg p-4 border border-gray-700 shadow-lg">
-              <div className="flex items-center justify-between mb-4">
-                <div className="flex items-center gap-4">
-                  <div className={`px-4 py-2 rounded-lg font-semibold shadow-md ${auctionState.status === 'LIVE' ? 'bg-gradient-to-r from-green-600 to-green-700 text-white animate-pulse' :
+            <div className="bg-gradient-to-br from-gray-800 to-gray-900 rounded-lg p-3 sm:p-4 border border-gray-700 shadow-lg">
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-2 sm:gap-4">
+                  <div className={`px-3 sm:px-4 py-1.5 sm:py-2 rounded-lg text-sm sm:text-base font-semibold shadow-md ${auctionState.status === 'LIVE' ? 'bg-gradient-to-r from-green-600 to-green-700 text-white animate-pulse' :
                     auctionState.status === 'PAUSED' ? 'bg-gradient-to-r from-yellow-600 to-yellow-700 text-white' :
                       'bg-gradient-to-r from-gray-600 to-gray-700 text-white'
                     }`}>
                     {auctionState.status === 'LIVE' && '🟢 '}{auctionState.status}
                   </div>
                   {auctionState.biddingLocked && (
-                    <div className="px-4 py-2 bg-gradient-to-r from-red-600 to-red-700 text-white rounded-lg font-semibold shadow-md">
+                    <div className="px-3 sm:px-4 py-1.5 sm:py-2 bg-gradient-to-r from-red-600 to-red-700 text-white rounded-lg text-xs sm:text-base font-semibold shadow-md">
                       🔒 BIDDING LOCKED
                     </div>
                   )}
                 </div>
-                <div className="flex gap-2">
+                <div className="grid grid-cols-3 sm:flex gap-2 w-full sm:w-auto">
                   <button
                     onClick={() => handleStatusChange('LIVE')}
-                    className="px-4 py-2 bg-gradient-to-r from-green-600 to-green-700 hover:from-green-700 hover:to-green-800 text-white rounded-lg transition-all shadow-md hover:shadow-lg transform hover:scale-105"
+                    className="px-2 sm:px-4 py-2 bg-gradient-to-r from-green-600 to-green-700 hover:from-green-700 hover:to-green-800 text-white rounded-lg transition-all shadow-md hover:shadow-lg sm:transform sm:hover:scale-105 text-xs sm:text-base font-semibold"
                   >
                     ▶ START
                   </button>
                   <button
                     onClick={() => handleStatusChange('PAUSED')}
-                    className="px-4 py-2 bg-gradient-to-r from-yellow-600 to-yellow-700 hover:from-yellow-700 hover:to-yellow-800 text-white rounded-lg transition-all shadow-md hover:shadow-lg transform hover:scale-105"
+                    className="px-2 sm:px-4 py-2 bg-gradient-to-r from-yellow-600 to-yellow-700 hover:from-yellow-700 hover:to-yellow-800 text-white rounded-lg transition-all shadow-md hover:shadow-lg sm:transform sm:hover:scale-105 text-xs sm:text-base font-semibold"
                   >
                     ⏸ PAUSE
                   </button>
                   <button
                     onClick={() => handleStatusChange('STOPPED')}
-                    className="px-4 py-2 bg-gradient-to-r from-red-600 to-red-700 hover:from-red-700 hover:to-red-800 text-white rounded-lg transition-all shadow-md hover:shadow-lg transform hover:scale-105"
+                    className="px-2 sm:px-4 py-2 bg-gradient-to-r from-red-600 to-red-700 hover:from-red-700 hover:to-red-800 text-white rounded-lg transition-all shadow-md hover:shadow-lg sm:transform sm:hover:scale-105 text-xs sm:text-base font-semibold"
                   >
                     ⏹ STOP
                   </button>
@@ -1544,16 +1544,16 @@ function AdminDashboard({ user }) {
 
             {/* Player Card */}
             {currentPlayer ? (
-              <div className={`bg-gradient-to-br from-gray-800 to-gray-900 rounded-xl p-6 border-2 shadow-xl hover:shadow-2xl transition-shadow ${currentPlayer.was_unsold ? 'border-orange-500 shadow-orange-500/50' : 'border-gray-700'
+              <div className={`bg-gradient-to-br from-gray-800 to-gray-900 rounded-xl p-4 sm:p-6 border-2 shadow-xl hover:shadow-2xl transition-shadow ${currentPlayer.was_unsold ? 'border-orange-500 shadow-orange-500/50' : 'border-gray-700'
                 }`}>
                 {!!currentPlayer.was_unsold && (
-                  <div className="mb-4 px-4 py-2 bg-gradient-to-r from-orange-500 to-orange-600 text-white rounded-lg font-bold text-center shadow-md">
+                  <div className="mb-4 px-3 sm:px-4 py-2 bg-gradient-to-r from-orange-500 to-orange-600 text-white rounded-lg text-xs sm:text-base font-bold text-center shadow-md">
                     ⚠️ PREVIOUSLY UNSOLD - BACK IN AUCTION
                   </div>
                 )}
-                <div className="flex gap-6">
-                  <div className="relative">
-                    <div className="w-48 h-64 rounded-lg overflow-hidden shadow-lg ring-2 ring-gray-700">
+                <div className="flex flex-col sm:flex-row gap-4 sm:gap-6 items-center sm:items-start">
+                  <div className="relative shrink-0">
+                    <div className="w-40 h-48 sm:w-48 sm:h-64 rounded-lg overflow-hidden shadow-lg ring-2 ring-gray-700">
                       <img
                         src={getImageUrl(currentPlayer.thumb_url || currentPlayer.image)}
                         alt={currentPlayer.name}
@@ -1565,35 +1565,35 @@ function AdminDashboard({ user }) {
                       />
                     </div>
                     {showSerialNo && currentPlayer.serial_number && (
-                      <div className="absolute -top-3 -right-3 bg-gradient-to-br from-yellow-400 to-yellow-500 text-blue-900 font-bold text-3xl px-6 py-2 rounded-full shadow-xl ring-4 ring-blue-900/50">
+                      <div className="absolute -top-2.5 -right-2.5 sm:-top-3 sm:-right-3 bg-gradient-to-br from-yellow-400 to-yellow-500 text-blue-900 font-bold text-lg sm:text-3xl px-3.5 py-1 sm:px-6 sm:py-2 rounded-full shadow-xl ring-4 ring-blue-900/50">
                         {currentPlayer.serial_number}
                       </div>
                     )}
                   </div>
-                  <div className="flex-1">
-                    <h2 className="text-4xl font-bold text-white mb-4 bg-gradient-to-r from-blue-400 to-green-400 bg-clip-text text-transparent">{currentPlayer.name}</h2>
-                    <div className="space-y-3 mb-4">
+                  <div className="flex-1 w-full min-w-0 text-center sm:text-left">
+                    <h2 className="text-2xl sm:text-4xl font-bold text-white mb-3 sm:mb-4 bg-gradient-to-r from-blue-400 to-green-400 bg-clip-text text-transparent break-words">{currentPlayer.name}</h2>
+                    <div className="space-y-1.5 sm:space-y-3 mb-2 sm:mb-4">
                       {showCategory && currentPlayer.category && (
-                        <p className="text-gray-200 text-lg"><span className="font-semibold text-purple-400">Category:</span> <span className="px-2 py-0.5 bg-purple-600/25 text-purple-300 rounded text-sm font-bold border border-purple-500/30">{currentPlayer.category}</span></p>
+                        <p className="text-gray-200 text-sm sm:text-lg"><span className="font-semibold text-purple-400">Category:</span> <span className="px-2 py-0.5 bg-purple-600/25 text-purple-300 rounded text-xs sm:text-sm font-bold border border-purple-500/30">{currentPlayer.category}</span></p>
                       )}
-                      <p className="text-gray-200 text-lg"><span className="font-semibold text-blue-400">🏏 Role:</span> {currentPlayer.role}</p>
+                      <p className="text-gray-200 text-sm sm:text-lg"><span className="font-semibold text-blue-400">🏏 Role:</span> {currentPlayer.role}</p>
                       {showAge && (
-                        <p className="text-gray-200 text-lg"><span className="font-semibold text-blue-400">👤 Age:</span> {currentPlayer.age || 'N/A'}</p>
+                        <p className="text-gray-200 text-sm sm:text-lg"><span className="font-semibold text-blue-400">👤 Age:</span> {currentPlayer.age || 'N/A'}</p>
                       )}
-                      <p className="text-gray-200 text-lg"><span className="font-semibold text-blue-400">🌍 Country:</span> {currentPlayer.country || 'N/A'}</p>
-                      <p className="text-gray-200 text-lg"><span className="font-semibold text-blue-400">💰 Base Price:</span> ₹{currentPlayer.base_price?.toLocaleString('en-IN')}</p>
-                      <p className="text-gray-200 text-lg"><span className="font-semibold text-blue-400">📊 Status:</span> <span className="px-2 py-1 bg-blue-600/30 rounded">{currentPlayer.status}</span></p>
+                      <p className="text-gray-200 text-sm sm:text-lg"><span className="font-semibold text-blue-400">🌍 Country:</span> {currentPlayer.country || 'N/A'}</p>
+                      <p className="text-gray-200 text-sm sm:text-lg"><span className="font-semibold text-blue-400">💰 Base Price:</span> ₹{currentPlayer.base_price?.toLocaleString('en-IN')}</p>
+                      <p className="text-gray-200 text-sm sm:text-lg"><span className="font-semibold text-blue-400">📊 Status:</span> <span className="px-2 py-0.5 sm:py-1 bg-blue-600/30 rounded text-xs sm:text-base">{currentPlayer.status}</span></p>
                     </div>
                   </div>
                 </div>
 
                 {/* Current Bid Display */}
-                <div className="mt-6 p-6 bg-gradient-to-br from-green-900/30 to-blue-900/30 rounded-xl border-2 border-green-500/30 shadow-lg">
+                <div className="mt-4 sm:mt-6 p-4 sm:p-6 bg-gradient-to-br from-green-900/30 to-blue-900/30 rounded-xl border-2 border-green-500/30 shadow-lg">
                   <div className="text-center">
-                    <p className="text-gray-400 text-sm mb-2 uppercase tracking-wider">Current Bid</p>
-                    <p className="text-5xl font-bold text-green-400 mb-3 animate-pulse">₹{currentBid.toLocaleString('en-IN')}</p>
+                    <p className="text-gray-400 text-xs sm:text-sm mb-1 sm:mb-2 uppercase tracking-wider">Current Bid</p>
+                    <p className="text-3xl sm:text-5xl font-bold text-green-400 mb-2 sm:mb-3 animate-pulse">₹{currentBid.toLocaleString('en-IN')}</p>
                     {highestBid && (
-                      <p className="text-xl text-white">
+                      <p className="text-base sm:text-xl text-white">
                         Leading: <span className="font-semibold text-green-400">{highestBid.team_name}</span>
                       </p>
                     )}
@@ -1601,21 +1601,21 @@ function AdminDashboard({ user }) {
                 </div>
 
                 {/* Action Bar */}
-                <div className="flex flex-wrap gap-4 mb-8 mt-6">
+                <div className="flex flex-wrap gap-3 mb-4 sm:mb-6 mt-4 sm:mt-6">
                   <button
                     onClick={() => {
                       const url = `${window.location.origin}/overlay`;
                       navigator.clipboard.writeText(url);
                       alert('Overlay link copied to clipboard: ' + url);
                     }}
-                    className="px-6 py-3 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-lg shadow-lg flex items-center gap-2 transition-all"
+                    className="w-full sm:w-auto justify-center px-4 sm:px-6 py-2.5 sm:py-3 bg-indigo-600 hover:bg-indigo-700 text-white text-sm sm:text-base font-bold rounded-lg shadow-lg flex items-center gap-2 transition-all"
                   >
                     📺 Copy Overlay Link
                   </button>
                 </div>
 
                 {/* Player Actions */}
-                <div className="mt-6 flex flex-wrap gap-3">
+                <div className="mt-4 sm:mt-6 flex flex-wrap gap-2 sm:gap-3">
                   <button
                     onClick={() => {
                       // Guard: if highest bid has no team assigned, block SOLD
@@ -1626,21 +1626,21 @@ function AdminDashboard({ user }) {
                       handleMarkPlayer('SOLD');
                     }}
                     disabled={isMarkingPlayer}
-                    className="px-5 py-3 bg-gradient-to-r from-green-600 to-green-700 hover:from-green-700 hover:to-green-800 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-lg transition-all font-semibold shadow-md hover:shadow-lg transform hover:scale-105"
+                    className="flex-1 sm:flex-initial px-3.5 sm:px-5 py-2.5 sm:py-3 bg-gradient-to-r from-green-600 to-green-700 hover:from-green-700 hover:to-green-800 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-lg transition-all text-sm sm:text-base font-semibold shadow-md hover:shadow-lg sm:transform sm:hover:scale-105 whitespace-nowrap"
                   >
                     {isMarkingPlayer ? '⏳ Processing...' : '✓ Mark as SOLD'}
                   </button>
                   <button
                     onClick={() => handleMarkPlayer('UNSOLD')}
                     disabled={isMarkingPlayer}
-                    className="px-5 py-3 bg-gradient-to-r from-gray-600 to-gray-700 hover:from-gray-700 hover:to-gray-800 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-lg transition-all font-semibold shadow-md hover:shadow-lg transform hover:scale-105"
+                    className="flex-1 sm:flex-initial px-3.5 sm:px-5 py-2.5 sm:py-3 bg-gradient-to-r from-gray-600 to-gray-700 hover:from-gray-700 hover:to-gray-800 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-lg transition-all text-sm sm:text-base font-semibold shadow-md hover:shadow-lg sm:transform sm:hover:scale-105 whitespace-nowrap"
                   >
                     {isMarkingPlayer ? '⏳ Processing...' : '✗ Mark as UNSOLD'}
                   </button>
                   {!!currentPlayer.was_unsold && (
                     <button
                       onClick={() => handleResetUnsoldTag(currentPlayer.id)}
-                      className="px-5 py-3 bg-gradient-to-r from-purple-600 to-purple-700 hover:from-purple-700 hover:to-purple-800 text-white rounded-lg transition-all font-semibold shadow-md hover:shadow-lg transform hover:scale-105"
+                      className="flex-1 sm:flex-initial px-3.5 sm:px-5 py-2.5 sm:py-3 bg-gradient-to-r from-purple-600 to-purple-700 hover:from-purple-700 hover:to-purple-800 text-white rounded-lg transition-all text-sm sm:text-base font-semibold shadow-md hover:shadow-lg sm:transform sm:hover:scale-105 whitespace-nowrap"
                       title="Reset unsold tag"
                     >
                       ↺ Reset Unsold Tag
@@ -1648,13 +1648,13 @@ function AdminDashboard({ user }) {
                   )}
                   <button
                     onClick={handleResetBidding}
-                    className="px-5 py-3 bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 text-white rounded-lg transition-all font-semibold shadow-md hover:shadow-lg transform hover:scale-105"
+                    className="flex-1 sm:flex-initial px-3.5 sm:px-5 py-2.5 sm:py-3 bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 text-white rounded-lg transition-all text-sm sm:text-base font-semibold shadow-md hover:shadow-lg sm:transform sm:hover:scale-105 whitespace-nowrap"
                   >
                     🔄 Reset Bidding
                   </button>
                   <button
                     onClick={handleUndoBid}
-                    className="px-5 py-3 bg-gradient-to-r from-orange-600 to-orange-700 hover:from-orange-700 hover:to-orange-800 text-white rounded-lg transition-all font-semibold shadow-md hover:shadow-lg transform hover:scale-105"
+                    className="flex-1 sm:flex-initial px-3.5 sm:px-5 py-2.5 sm:py-3 bg-gradient-to-r from-orange-600 to-orange-700 hover:from-orange-700 hover:to-orange-800 text-white rounded-lg transition-all text-sm sm:text-base font-semibold shadow-md hover:shadow-lg sm:transform sm:hover:scale-105 whitespace-nowrap"
                   >
                     ← Undo Last Bid
                   </button>
@@ -1669,8 +1669,8 @@ function AdminDashboard({ user }) {
 
             {/* Admin Bidding Mode 2.0 */}
             {currentPlayer && (
-              <div className="bg-gradient-to-br from-gray-800 to-gray-900 rounded-lg p-4 border border-orange-500/50 shadow-lg shadow-orange-500/10">
-                <h3 className="text-white font-semibold mb-3 flex items-center gap-2">
+              <div className="bg-gradient-to-br from-gray-800 to-gray-900 rounded-lg p-3 sm:p-4 border border-orange-500/50 shadow-lg shadow-orange-500/10">
+                <h3 className="text-white font-semibold mb-3 flex flex-wrap items-center gap-2 text-sm sm:text-base">
                   <span className="text-xl">⚡</span>
                   Admin Bidding Mode 2.0
                   <span className="text-xs text-orange-400 ml-auto font-normal">Anonymous bidding</span>
@@ -1679,27 +1679,27 @@ function AdminDashboard({ user }) {
                   <button
                     onClick={() => handleAdminBidV2('BASE')}
                     disabled={!currentPlayer || auctionState.status !== 'LIVE' || auctionState.biddingLocked || highestBid?.amount >= (currentPlayer?.base_price || 0)}
-                    className="px-4 py-2 bg-gradient-to-r from-red-600 to-red-700 hover:from-red-700 hover:to-red-800 disabled:from-gray-600 disabled:to-gray-700 text-white rounded-lg transition-all font-bold shadow-md hover:shadow-lg transform hover:scale-105 disabled:hover:scale-100 disabled:cursor-not-allowed text-sm"
+                    className="px-3 sm:px-4 py-2 bg-gradient-to-r from-red-600 to-red-700 hover:from-red-700 hover:to-red-800 disabled:from-gray-600 disabled:to-gray-700 text-white rounded-lg transition-all font-bold shadow-md hover:shadow-lg sm:transform sm:hover:scale-105 disabled:hover:scale-100 disabled:cursor-not-allowed text-xs sm:text-sm"
                   >
                     Base Price
                   </button>
                   <button
                     onClick={() => handleAdminBidV2(bidIncrements.increment1)}
-                    className="px-4 py-2 bg-gradient-to-r from-emerald-600 to-emerald-700 hover:from-emerald-700 hover:to-emerald-800 text-white rounded-lg transition-all font-bold shadow-md hover:shadow-lg transform hover:scale-105 text-sm"
+                    className="px-3 sm:px-4 py-2 bg-gradient-to-r from-emerald-600 to-emerald-700 hover:from-emerald-700 hover:to-emerald-800 text-white rounded-lg transition-all font-bold shadow-md hover:shadow-lg sm:transform sm:hover:scale-105 text-xs sm:text-sm"
                   >
                     +₹{bidIncrements.increment1.toLocaleString('en-IN')}
                   </button>
                   <button
                     onClick={() => handleAdminBidV2(bidIncrements.increment2)}
-                    className="px-4 py-2 bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 text-white rounded-lg transition-all font-bold shadow-md hover:shadow-lg transform hover:scale-105 text-sm"
+                    className="px-3 sm:px-4 py-2 bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 text-white rounded-lg transition-all font-bold shadow-md hover:shadow-lg sm:transform sm:hover:scale-105 text-xs sm:text-sm"
                   >
                     +₹{bidIncrements.increment2.toLocaleString('en-IN')}
                   </button>
-                  <div className="flex-1 min-w-[200px] flex gap-2 ml-auto">
+                  <div className="w-full sm:w-auto sm:flex-1 sm:min-w-[240px] flex flex-col sm:flex-row gap-2 sm:ml-auto mt-1 sm:mt-0">
                     <select
                       value={adminBidTeamId}
                       onChange={(e) => setAdminBidTeamId(e.target.value)}
-                      className="flex-1 px-3 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white text-sm focus:ring-2 focus:ring-orange-500 focus:border-transparent transition-all"
+                      className="w-full sm:flex-1 px-3 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white text-sm focus:ring-2 focus:ring-orange-500 focus:border-transparent transition-all"
                     >
                       <option value="">Select Team</option>
                       {teams.map(team => (
@@ -1708,29 +1708,31 @@ function AdminDashboard({ user }) {
                         </option>
                       ))}
                     </select>
-                    <button
-                      onClick={handleAdminAssignTeam}
-                      disabled={!adminBidTeamId}
-                      className={`px-4 py-2 rounded-lg transition-all font-semibold text-sm shadow-md whitespace-nowrap ${adminBidTeamId
-                          ? 'bg-gradient-to-r from-orange-600 to-red-600 hover:from-orange-700 hover:to-red-700 text-white hover:shadow-lg transform hover:scale-105'
-                          : 'bg-gray-700 text-gray-500 cursor-not-allowed'
-                        }`}
-                    >
-                      Assign Team
-                    </button>
-                    <button
-                      onClick={() => setShowOwnerSellModal(true)}
-                      disabled={isMarkingPlayer}
-                      className="px-4 py-2 rounded-lg bg-gradient-to-r from-purple-700 to-purple-900 hover:from-purple-800 hover:to-purple-950 text-white font-semibold text-sm shadow-md hover:shadow-lg transition-all whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed"
-                    >
-                      Sell as Owner
-                    </button>
+                    <div className="grid grid-cols-2 sm:flex gap-2">
+                      <button
+                        onClick={handleAdminAssignTeam}
+                        disabled={!adminBidTeamId}
+                        className={`px-3 sm:px-4 py-2 rounded-lg transition-all font-semibold text-xs sm:text-sm shadow-md whitespace-nowrap ${adminBidTeamId
+                            ? 'bg-gradient-to-r from-orange-600 to-red-600 hover:from-orange-700 hover:to-red-700 text-white hover:shadow-lg sm:transform sm:hover:scale-105'
+                            : 'bg-gray-700 text-gray-500 cursor-not-allowed'
+                          }`}
+                      >
+                        Assign Team
+                      </button>
+                      <button
+                        onClick={() => setShowOwnerSellModal(true)}
+                        disabled={isMarkingPlayer}
+                        className="px-3 sm:px-4 py-2 rounded-lg bg-gradient-to-r from-purple-700 to-purple-900 hover:from-purple-800 hover:to-purple-950 text-white font-semibold text-xs sm:text-sm shadow-md hover:shadow-lg transition-all whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed"
+                      >
+                        Sell as Owner
+                      </button>
+                    </div>
                   </div>
                 </div>
 
                 {/* Sell as Owner Modal */}
                 {showOwnerSellModal && (
-                  <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70">
+                  <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
                     <div className="bg-gray-900 border border-purple-600 rounded-xl p-6 w-full max-w-sm shadow-2xl">
                       <h3 className="text-white font-bold text-lg mb-1">Sell as Owner</h3>
                       <p className="text-gray-400 text-sm mb-4">
@@ -2111,19 +2113,19 @@ function AdminDashboard({ user }) {
         </div>
 
         {/* Player Management */}
-        <div className="bg-gray-800 rounded-lg p-4 border border-gray-700 mt-4">
+        <div className="bg-gray-800 rounded-lg p-3 sm:p-4 border border-gray-700 mt-4">
           {/* Player Management Header */}
-          <div className="flex justify-between items-center mb-6">
-            <h2 className="text-xl font-bold text-white flex items-center gap-2">
-              <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6 text-orange-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3 mb-4 sm:mb-6">
+            <h2 className="text-lg sm:text-xl font-bold text-white flex items-center gap-2">
+              <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 sm:h-6 sm:w-6 text-orange-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0z" />
               </svg>
               Manage Players ({players.length})
             </h2>
-            <div className="flex gap-2">
+            <div className="flex gap-2 w-full sm:w-auto">
               <button
                 onClick={() => setShowBulkModal(true)}
-                className="px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded-lg transition-colors shadow-lg shadow-green-900/50 flex items-center gap-2"
+                className="flex-1 sm:flex-initial justify-center px-3 sm:px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded-lg transition-colors shadow-lg shadow-green-900/50 flex items-center gap-1.5 sm:gap-2 text-xs sm:text-sm font-medium"
               >
                 <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
@@ -2132,7 +2134,7 @@ function AdminDashboard({ user }) {
               </button>
               <button
                 onClick={handleAddPlayer}
-                className="px-4 py-2 bg-gradient-to-r from-orange-500 to-pink-500 hover:from-orange-600 hover:to-pink-600 text-white rounded-lg transition-all shadow-lg shadow-orange-900/50 flex items-center gap-2"
+                className="flex-1 sm:flex-initial justify-center px-3 sm:px-4 py-2 bg-gradient-to-r from-orange-500 to-pink-500 hover:from-orange-600 hover:to-pink-600 text-white rounded-lg transition-all shadow-lg shadow-orange-900/50 flex items-center gap-1.5 sm:gap-2 text-xs sm:text-sm font-medium"
               >
                 <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
@@ -2204,12 +2206,12 @@ function AdminDashboard({ user }) {
                   return matchesSearch && matchesRole && matchesStatus;
                 })
                 .map((player) => (
-                  <div key={player.id} className="p-3 bg-gray-700/50 hover:bg-gray-700 rounded-lg text-sm flex justify-between items-center min-w-0 border border-gray-600/50 transition-colors">
-                    <div className="flex-1 min-w-0 mr-3">
+                  <div key={player.id} className="p-3 bg-gray-700/50 hover:bg-gray-700 rounded-lg text-sm flex flex-col sm:flex-row sm:justify-between sm:items-center gap-2.5 sm:gap-3 min-w-0 border border-gray-600/50 transition-colors">
+                    <div className="flex-1 min-w-0">
                       <div className="text-white font-semibold truncate flex items-center gap-2">
                         {!!player.was_unsold && <span title="Previously Unsold">⚠️</span>}
-                        {player.name}
-                        <span className={`text-[10px] px-1.5 py-0.5 rounded ${player.status === 'SOLD' ? 'bg-green-900 text-green-300' :
+                        <span className="truncate">{player.name}</span>
+                        <span className={`text-[10px] px-1.5 py-0.5 rounded shrink-0 ${player.status === 'SOLD' ? 'bg-green-900 text-green-300' :
                           player.status === 'UNSOLD' ? 'bg-red-900 text-red-300' :
                             'bg-blue-900 text-blue-300'
                           }`}>
@@ -2218,7 +2220,7 @@ function AdminDashboard({ user }) {
                       </div>
                       <div className="text-gray-400 text-xs mt-0.5">{player.role} • {player.age ? `${player.age} yrs • ` : ''}₹{player.base_price?.toLocaleString('en-IN')}</div>
                     </div>
-                    <div className="flex gap-2 flex-shrink-0">
+                    <div className="flex flex-wrap gap-1.5 sm:gap-2 flex-shrink-0">
                       {player.status !== 'SOLD' && (
                         <button
                           onClick={() => {
@@ -2564,14 +2566,14 @@ function AdminDashboard({ user }) {
         {/* Team Management Modal */}
         {
           showTeamManagement && (
-            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-2.5 sm:p-4">
               <div className="bg-gray-800 rounded-xl max-w-4xl w-full max-h-[90vh] flex flex-col border-2 border-blue-500">
-                <div className="flex justify-between items-center p-6 border-b border-gray-700 bg-gray-800 rounded-t-lg sticky top-0 z-10">
-                  <h2 className="text-2xl font-bold text-white">Team Management</h2>
-                  <div className="flex gap-2">
+                <div className="flex flex-wrap justify-between items-center gap-2 p-4 sm:p-6 border-b border-gray-700 bg-gray-800 rounded-t-lg sticky top-0 z-10">
+                  <h2 className="text-lg sm:text-2xl font-bold text-white">Team Management</h2>
+                  <div className="flex items-center gap-2">
                     <button
                       onClick={handleAddTeam}
-                      className="px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded-lg transition-colors"
+                      className="px-3 py-1.5 sm:px-4 sm:py-2 bg-green-600 hover:bg-green-700 text-white rounded-lg transition-colors text-xs sm:text-base font-medium"
                     >
                       + Add Team
                     </button>
@@ -2583,7 +2585,7 @@ function AdminDashboard({ user }) {
                     </button>
                   </div>
                 </div>
-                <div className="p-6 overflow-y-auto custom-scrollbar">
+                <div className="p-4 sm:p-6 overflow-y-auto custom-scrollbar">
                   <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                     {teams.map((team) => (
                       <div key={team.id} className="bg-gray-700 rounded-lg p-4 border border-gray-600">
@@ -2744,17 +2746,17 @@ function AdminDashboard({ user }) {
         {/* Team Squads Modal */}
         {
           showTeamSquads && (
-            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-2.5 sm:p-4">
               <div className="bg-gray-800 rounded-xl max-w-6xl w-full max-h-[90vh] flex flex-col border-2 border-purple-500">
-                <div className="flex justify-between items-center p-6 border-b border-gray-700 bg-gray-800 rounded-t-lg sticky top-0 z-10">
-                  <div className="flex items-center gap-4">
-                    <h2 className="text-2xl font-bold text-white">Team Squads</h2>
+                <div className="flex justify-between items-center gap-2 p-4 sm:p-6 border-b border-gray-700 bg-gray-800 rounded-t-lg sticky top-0 z-10">
+                  <div className="flex flex-wrap items-center gap-2 sm:gap-4 min-w-0">
+                    <h2 className="text-lg sm:text-2xl font-bold text-white">Team Squads</h2>
                     <button
                       onClick={() => window.open(getAuctionApiUrl('/admin/export-teams'), '_blank')}
-                      className="px-4 py-2 bg-green-600 hover:bg-green-700 text-white font-bold rounded flex items-center gap-2 transition-colors shadow-lg"
+                      className="px-3 py-1.5 sm:px-4 sm:py-2 bg-green-600 hover:bg-green-700 text-white text-xs sm:text-sm font-bold rounded flex items-center gap-1.5 sm:gap-2 transition-colors shadow-lg"
                       title="Export all data to an Excel file"
                     >
-                      <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
+                      <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 sm:h-5 sm:w-5" viewBox="0 0 20 20" fill="currentColor">
                         <path fillRule="evenodd" d="M3 17a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm3.293-7.707a1 1 0 011.414 0L9 10.586V3a1 1 0 112 0v7.586l1.293-1.293a1 1 0 111.414 1.414l-3 3a1 1 0 01-1.414 0l-3-3a1 1 0 010-1.414z" clipRule="evenodd" />
                       </svg>
                       Export to Excel
@@ -2762,12 +2764,12 @@ function AdminDashboard({ user }) {
                   </div>
                   <button
                     onClick={() => setShowTeamSquads(false)}
-                    className="text-white hover:text-gray-400 text-2xl font-bold px-2"
+                    className="text-white hover:text-gray-400 text-2xl font-bold px-2 shrink-0"
                   >
                     ×
                   </button>
                 </div>
-                <div className="p-6 overflow-y-auto custom-scrollbar">
+                <div className="p-4 sm:p-6 overflow-y-auto custom-scrollbar">
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     {teamSquads.map((squad) => (
                       <div key={squad.team.id} className="bg-gray-700 rounded-lg p-4 border border-gray-600">
@@ -2975,7 +2977,7 @@ function AdminDashboard({ user }) {
                           </button>
                         </div>
 
-                        <div className="flex items-center justify-between border-t border-gray-600 pt-3">
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-t border-gray-600 pt-3">
                           <label className="text-white font-semibold text-sm">Reserve Amount per Remaining Player (₹)</label>
                           <div className="flex gap-2">
                             <input
@@ -3039,7 +3041,7 @@ function AdminDashboard({ user }) {
                   <p className="mt-1">For security, the generated ID is used as both the <strong>Username</strong> and <strong>Password</strong> initially.</p>
                 </div>
                 <div className="overflow-x-auto">
-                  <table className="w-full bg-gray-700 rounded-lg overflow-hidden">
+                  <table className="w-full min-w-[520px] bg-gray-700 rounded-lg overflow-hidden">
                     <thead className="bg-gray-900 text-gray-300">
                       <tr>
                         <th className="px-4 py-3 text-left">Team Name</th>
@@ -3180,48 +3182,48 @@ function AdminDashboard({ user }) {
 
       {/* Admin Bidding Full Screen Mode */}
       {showAdminBidding && (
-        <div className="fixed inset-0 z-50 bg-gray-900 overflow-hidden flex flex-col">
+        <div className="fixed inset-0 z-50 bg-gray-900 overflow-y-auto lg:overflow-hidden flex flex-col">
           {/* Top Bar */}
-          <div className="bg-gray-800 border-b border-gray-700 p-4 flex justify-between items-center shadow-lg shrink-0">
-            <div className="flex items-center gap-4">
-              <h2 className="text-2xl font-bold text-white flex items-center gap-2">
+          <div className="bg-gray-800 border-b border-gray-700 p-3 sm:p-4 flex flex-col xl:flex-row xl:justify-between xl:items-center gap-3 shadow-lg shrink-0">
+            <div className="flex flex-wrap items-center gap-2.5 sm:gap-4">
+              <h2 className="text-lg sm:text-2xl font-bold text-white flex items-center gap-2">
                 <span>⚡</span> Admin Bidding Console
               </h2>
-              <div className="h-8 w-px bg-gray-600 mx-2"></div>
-              <div className="flex items-center gap-3">
-                <span className="text-gray-300 text-sm font-semibold shrink-0">BID Increments:</span>
+              <div className="hidden sm:block h-8 w-px bg-gray-600 mx-1"></div>
+              <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+                <span className="text-gray-300 text-xs sm:text-sm font-semibold shrink-0">BID Increments:</span>
                 <div className="flex items-center gap-1.5">
                   <span className="text-emerald-400 text-xs font-bold">B1</span>
                   <div className="relative">
-                    <span className="absolute left-2 top-1/2 -translate-y-1/2 text-gray-400 text-sm">₹</span>
+                    <span className="absolute left-2 top-1/2 -translate-y-1/2 text-gray-400 text-xs sm:text-sm">₹</span>
                     <input
                       type="number"
                       value={customBidIncrement}
                       onChange={(e) => setCustomBidIncrement(e.target.value)}
-                      className="w-28 py-1.5 pl-6 pr-2 bg-gray-700 border border-emerald-600 rounded text-white font-bold focus:ring-2 focus:ring-emerald-500 outline-none text-sm"
+                      className="w-20 sm:w-28 py-1.5 pl-5 sm:pl-6 pr-1.5 sm:pr-2 bg-gray-700 border border-emerald-600 rounded text-white font-bold focus:ring-2 focus:ring-emerald-500 outline-none text-xs sm:text-sm"
                     />
                   </div>
                 </div>
-                <div className="h-6 w-px bg-gray-600"></div>
+                <div className="hidden sm:block h-6 w-px bg-gray-600"></div>
                 <div className="flex items-center gap-1.5">
                   <span className="text-blue-400 text-xs font-bold">B2</span>
                   <div className="relative">
-                    <span className="absolute left-2 top-1/2 -translate-y-1/2 text-gray-400 text-sm">₹</span>
+                    <span className="absolute left-2 top-1/2 -translate-y-1/2 text-gray-400 text-xs sm:text-sm">₹</span>
                     <input
                       type="number"
                       value={customBidIncrement2}
                       onChange={(e) => setCustomBidIncrement2(e.target.value)}
-                      className="w-28 py-1.5 pl-6 pr-2 bg-gray-700 border border-blue-600 rounded text-white font-bold focus:ring-2 focus:ring-blue-500 outline-none text-sm"
+                      className="w-20 sm:w-28 py-1.5 pl-5 sm:pl-6 pr-1.5 sm:pr-2 bg-gray-700 border border-blue-600 rounded text-white font-bold focus:ring-2 focus:ring-blue-500 outline-none text-xs sm:text-sm"
                     />
                   </div>
                 </div>
               </div>
             </div>
 
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-2 sm:gap-3">
               {/* Quick search and load next player inside console top bar */}
-              <div className="flex items-center gap-1.5 bg-gray-700/60 p-1 rounded-lg border border-gray-600">
-                <div className="relative">
+              <div className="flex flex-wrap sm:flex-nowrap items-center gap-1.5 bg-gray-700/60 p-1 rounded-lg border border-gray-600 w-full sm:w-auto">
+                <div className="relative flex-1 sm:flex-initial">
                   <input
                     type="text"
                     value={consolePlayerSearch}
@@ -3244,7 +3246,7 @@ function AdminDashboard({ user }) {
                       }
                     }}
                     placeholder="🔍 Search name / #..."
-                    className="w-32 sm:w-36 py-1 pl-2 pr-5 bg-gray-800 border border-gray-600 rounded text-white text-xs outline-none focus:ring-1 focus:ring-blue-500 placeholder-gray-400"
+                    className="w-full sm:w-36 py-1 pl-2 pr-5 bg-gray-800 border border-gray-600 rounded text-white text-xs outline-none focus:ring-1 focus:ring-blue-500 placeholder-gray-400"
                   />
                   {consolePlayerSearch && (
                     <button
@@ -3259,7 +3261,7 @@ function AdminDashboard({ user }) {
                 <select
                   value={selectedPlayerId}
                   onChange={(e) => setSelectedPlayerId(e.target.value)}
-                  className="w-36 sm:w-44 py-1 px-2 bg-gray-800 border border-gray-600 rounded text-white text-xs outline-none focus:ring-1 focus:ring-blue-500"
+                  className="flex-1 sm:w-44 py-1 px-2 bg-gray-800 border border-gray-600 rounded text-white text-xs outline-none focus:ring-1 focus:ring-blue-500 min-w-0"
                 >
                   <option value="">
                     {consolePlayerSearch
@@ -3275,7 +3277,7 @@ function AdminDashboard({ user }) {
                 <button
                   onClick={() => handleLoadPlayer(selectedPlayerId)}
                   disabled={!selectedPlayerId}
-                  className="px-2.5 py-1 bg-blue-600 hover:bg-blue-700 disabled:opacity-40 disabled:cursor-not-allowed text-white rounded text-xs font-bold transition-colors flex items-center gap-1"
+                  className="px-2.5 py-1 bg-blue-600 hover:bg-blue-700 disabled:opacity-40 disabled:cursor-not-allowed text-white rounded text-xs font-bold transition-colors flex items-center gap-1 shrink-0"
                   title="Load selected player"
                 >
                   <span>▶</span> Load
@@ -3283,11 +3285,11 @@ function AdminDashboard({ user }) {
               </div>
 
               {auctionState.status === 'LIVE' ? (
-                <div className="px-3 py-1 bg-green-600 text-white rounded font-bold animate-pulse">
+                <div className="px-2.5 py-1 bg-green-600 text-white rounded text-xs sm:text-sm font-bold animate-pulse">
                   LIVE
                 </div>
               ) : (
-                <div className="px-3 py-1 bg-red-600 text-white rounded font-bold">
+                <div className="px-2.5 py-1 bg-red-600 text-white rounded text-xs sm:text-sm font-bold">
                   {auctionState.status}
                 </div>
               )}
@@ -3295,7 +3297,7 @@ function AdminDashboard({ user }) {
               <button
                 onClick={handleResetBidding}
                 disabled={!currentPlayer || auctionState.status !== 'LIVE'}
-                className="px-4 py-2 bg-yellow-600 hover:bg-yellow-500 disabled:bg-gray-700 disabled:text-gray-500 disabled:cursor-not-allowed text-white rounded border border-yellow-500 disabled:border-gray-600 font-semibold transition-colors"
+                className="px-2.5 sm:px-4 py-1.5 sm:py-2 bg-yellow-600 hover:bg-yellow-500 disabled:bg-gray-700 disabled:text-gray-500 disabled:cursor-not-allowed text-white rounded border border-yellow-500 disabled:border-gray-600 text-xs sm:text-sm font-semibold transition-colors"
                 title="Reset all bids for the current player"
               >
                 🔄 Reset Bids
@@ -3304,27 +3306,27 @@ function AdminDashboard({ user }) {
               <button
                 onClick={handleUndoBid}
                 disabled={!currentPlayer || !highestBid}
-                className="px-4 py-2 bg-gray-700 hover:bg-gray-600 disabled:bg-gray-800 disabled:text-gray-500 disabled:cursor-not-allowed text-white rounded border border-gray-500 disabled:border-gray-700 font-semibold transition-colors"
+                className="px-2.5 sm:px-4 py-1.5 sm:py-2 bg-gray-700 hover:bg-gray-600 disabled:bg-gray-800 disabled:text-gray-500 disabled:cursor-not-allowed text-white rounded border border-gray-500 disabled:border-gray-700 text-xs sm:text-sm font-semibold transition-colors"
               >
                 ↩ Undo Last Bid
               </button>
 
               <button
                 onClick={() => setShowAdminBidding(false)}
-                className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded font-bold"
+                className="px-3 sm:px-4 py-1.5 sm:py-2 bg-red-600 hover:bg-red-700 text-white rounded text-xs sm:text-sm font-bold ml-auto sm:ml-0"
               >
                 Exit Console
               </button>
             </div>
           </div>
 
-          <div className="flex-1 flex overflow-hidden">
+          <div className="flex-1 flex flex-col lg:flex-row lg:overflow-hidden">
             {/* Left Column: Player Info */}
-            <div className="w-1/4 bg-gray-800 border-r border-gray-700 p-6 flex flex-col overflow-y-auto shrink-0 shadow-xl z-10">
+            <div className="w-full lg:w-1/4 bg-gray-800 border-b lg:border-b-0 lg:border-r border-gray-700 p-4 sm:p-6 flex flex-col lg:overflow-y-auto shrink-0 shadow-xl z-10">
               {currentPlayer ? (
                 <div className="flex flex-col items-center text-center h-full">
-                  <div className="relative mb-6">
-                    <div className="w-48 h-48 rounded-full border-4 border-yellow-400 p-1 bg-gradient-to-br from-yellow-300 to-orange-500 shadow-2xl">
+                  <div className="relative mb-4 sm:mb-6">
+                    <div className="w-28 h-28 sm:w-40 sm:h-40 lg:w-48 lg:h-48 rounded-full border-4 border-yellow-400 p-1 bg-gradient-to-br from-yellow-300 to-orange-500 shadow-2xl">
                       <img
                         src={getImageUrl(currentPlayer.image)}
                         alt={currentPlayer.name}
@@ -3334,34 +3336,34 @@ function AdminDashboard({ user }) {
                       />
                     </div>
                     {currentPlayer.serial_number && (
-                      <div className="absolute -top-2 -right-2 bg-blue-900 text-white font-bold text-xl px-3 py-1 rounded-full border-2 border-white shadow-lg">
+                      <div className="absolute -top-2 -right-2 bg-blue-900 text-white font-bold text-sm sm:text-xl px-2.5 sm:px-3 py-0.5 sm:py-1 rounded-full border-2 border-white shadow-lg">
                         #{currentPlayer.serial_number}
                       </div>
                     )}
                   </div>
 
-                  <h2 className="text-3xl font-bold text-white mb-2 leading-tight">{currentPlayer.name}</h2>
-                  <div className="flex gap-2 mb-6">
-                    <span className="px-3 py-1 bg-gray-700 text-gray-300 rounded-full text-sm font-semibold">{currentPlayer.role}</span>
-                    {currentPlayer.country && <span className="px-3 py-1 bg-gray-700 text-gray-300 rounded-full text-sm font-semibold">{currentPlayer.country}</span>}
-                    {currentPlayer.category && <span className="px-3 py-1 bg-purple-900/50 text-purple-300 rounded-full text-sm font-bold border border-purple-500/40">{currentPlayer.category}</span>}
+                  <h2 className="text-2xl sm:text-3xl font-bold text-white mb-2 leading-tight">{currentPlayer.name}</h2>
+                  <div className="flex flex-wrap justify-center gap-1.5 sm:gap-2 mb-4 sm:mb-6">
+                    <span className="px-2.5 sm:px-3 py-0.5 sm:py-1 bg-gray-700 text-gray-300 rounded-full text-xs sm:text-sm font-semibold">{currentPlayer.role}</span>
+                    {currentPlayer.country && <span className="px-2.5 sm:px-3 py-0.5 sm:py-1 bg-gray-700 text-gray-300 rounded-full text-xs sm:text-sm font-semibold">{currentPlayer.country}</span>}
+                    {currentPlayer.category && <span className="px-2.5 sm:px-3 py-0.5 sm:py-1 bg-purple-900/50 text-purple-300 rounded-full text-xs sm:text-sm font-bold border border-purple-500/40">{currentPlayer.category}</span>}
                   </div>
 
-                  <div className="w-full bg-gray-700/50 rounded-xl p-4 mb-6 border border-gray-600">
-                    <div className="text-gray-400 text-sm uppercase tracking-wider mb-1">Current Bid</div>
-                    <div className="text-4xl font-bold text-green-400">₹{currentBid.toLocaleString('en-IN')}</div>
+                  <div className="w-full bg-gray-700/50 rounded-xl p-3 sm:p-4 mb-4 sm:mb-6 border border-gray-600">
+                    <div className="text-gray-400 text-xs sm:text-sm uppercase tracking-wider mb-1">Current Bid</div>
+                    <div className="text-3xl sm:text-4xl font-bold text-green-400">₹{currentBid.toLocaleString('en-IN')}</div>
                     {highestBid && (
-                      <div className="mt-2 text-white text-lg">
+                      <div className="mt-1.5 sm:mt-2 text-white text-base sm:text-lg">
                         Leading: <span className="text-yellow-400 font-bold">{highestBid.team_name}</span>
                       </div>
                     )}
-                    <div className="mt-3 pt-3 border-t border-gray-600 flex justify-between text-sm">
+                    <div className="mt-2.5 sm:mt-3 pt-2.5 sm:pt-3 border-t border-gray-600 flex justify-between text-xs sm:text-sm">
                       <span className="text-gray-400">Base Price:</span>
                       <span className="text-white">₹{currentPlayer.base_price?.toLocaleString('en-IN')}</span>
                     </div>
                   </div>
 
-                  <div className="mt-auto w-full space-y-2">
+                  <div className="mt-auto w-full grid grid-cols-2 lg:grid-cols-1 gap-2">
                     {/* SOLD — warns if no bid placed yet */}
                     <button
                       onClick={() => {
@@ -3371,7 +3373,7 @@ function AdminDashboard({ user }) {
                         handleMarkPlayer('SOLD');
                       }}
                       disabled={isMarkingPlayer}
-                      className={`w-full py-3 rounded-lg font-bold text-lg shadow-lg transform hover:scale-105 transition-all disabled:opacity-50 disabled:cursor-not-allowed ${highestBid
+                      className={`w-full py-2.5 sm:py-3 rounded-lg font-bold text-sm sm:text-lg shadow-lg sm:transform sm:hover:scale-105 transition-all disabled:opacity-50 disabled:cursor-not-allowed truncate px-2 ${highestBid
                           ? 'bg-green-600 hover:bg-green-700 text-white'
                           : 'bg-orange-600 hover:bg-orange-700 text-white'
                         }`}
@@ -3382,7 +3384,7 @@ function AdminDashboard({ user }) {
                     <button
                       onClick={() => handleMarkPlayer('UNSOLD')}
                       disabled={isMarkingPlayer}
-                      className="w-full py-3 bg-red-600 hover:bg-red-700 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-lg font-bold text-lg shadow-lg transform hover:scale-105 transition-transform"
+                      className="w-full py-2.5 sm:py-3 bg-red-600 hover:bg-red-700 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-lg font-bold text-sm sm:text-lg shadow-lg sm:transform sm:hover:scale-105 transition-transform"
                     >
                       {isMarkingPlayer ? '⏳ Processing...' : 'UNSOLD'}
                     </button>
@@ -3532,7 +3534,7 @@ function AdminDashboard({ user }) {
             </div>
 
             {/* Right Column: Teams Grid */}
-            <div className="flex-1 bg-gray-900 p-6 overflow-y-auto">
+            <div className="flex-1 bg-gray-900 p-3 sm:p-6 lg:overflow-y-auto">
               {teams.length > 0 ? (
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-4 gap-4">
                   {teams.map(team => {
@@ -3643,7 +3645,7 @@ function AdminDashboard({ user }) {
             </div>
 
             {/* Window Status Toggle */}
-            <div className="mb-6 flex items-center justify-between bg-gray-700/50 rounded-xl p-4 border border-gray-600">
+            <div className="mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-gray-700/50 rounded-xl p-4 border border-gray-600">
               <div>
                 <div className="text-white font-semibold">Trading Window Status</div>
                 <div className={`text-sm font-bold ${tradingWindowOpen ? 'text-green-400' : 'text-gray-400'}`}>
@@ -3993,7 +3995,7 @@ function AdminDashboard({ user }) {
 
       {/* Non-blocking Sale Toast Notification */}
       {saleToast && (
-        <div className="fixed top-6 right-6 z-50 bg-gradient-to-r from-emerald-600 to-green-700 text-white px-6 py-3.5 rounded-xl shadow-2xl font-bold border-2 border-emerald-400 flex items-center gap-2 transform transition-all animate-bounce">
+        <div className="fixed top-4 left-4 right-4 sm:top-6 sm:left-auto sm:right-6 sm:max-w-md z-50 bg-gradient-to-r from-emerald-600 to-green-700 text-white px-4 sm:px-6 py-3 sm:py-3.5 rounded-xl shadow-2xl text-sm sm:text-base font-bold border-2 border-emerald-400 flex items-center justify-center sm:justify-start gap-2 transform transition-all animate-bounce">
           <span>🏏</span>
           <span>{saleToast}</span>
         </div>
