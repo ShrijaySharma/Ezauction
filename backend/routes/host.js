@@ -1,6 +1,6 @@
 import express from 'express';
 import { supabase } from '../supabaseClient.js';
-import { getAuctionState, getAdminAnonymousBid } from '../auctionState.js';
+import { getAuctionState, getAdminAnonymousBid, getCachedCurrentPlayer, setCachedCurrentPlayer } from '../auctionState.js';
 
 const router = express.Router({ mergeParams: true });
 
@@ -37,15 +37,19 @@ router.get('/current-info', async (req, res) => {
     qAvail = qAvail.eq('auction_id', auctionId);
 
     const promises = [qSold, qUnsold, qAvail];
-
+    let cachedPlayer = null;
     if (currentPlayerId) {
-      let qPlayer = supabase.from('players').select('*').eq('id', currentPlayerId);
-      let qBid = supabase.from('bids').select('*').eq('player_id', currentPlayerId).order('amount', { ascending: false }).limit(1).maybeSingle();
+      const candidate = getCachedCurrentPlayer(auctionId);
+      if (candidate && Number(candidate.id) === Number(currentPlayerId)) {
+        cachedPlayer = candidate;
+      }
+      const playerPromise = cachedPlayer
+        ? Promise.resolve({ data: cachedPlayer, error: null })
+        : supabase.from('players').select('*').eq('id', currentPlayerId).eq('auction_id', auctionId).single();
+      const qBid = supabase.from('bids').select('*').eq('player_id', currentPlayerId).eq('auction_id', auctionId)
+        .order('amount', { ascending: false }).limit(1).maybeSingle();
 
-      qPlayer = qPlayer.eq('auction_id', auctionId);
-      qBid = qBid.eq('auction_id', auctionId);
-
-      promises.push(qPlayer.single());
+      promises.push(playerPromise);
       promises.push(qBid);
     }
 
@@ -73,6 +77,7 @@ router.get('/current-info', async (req, res) => {
         console.error('Error fetching current player for host:', playerResult.error);
       } else if (playerResult.data) {
         player = playerResult.data;
+        if (!cachedPlayer) setCachedCurrentPlayer(auctionId, player);
         currentBid = player.base_price;
       }
 

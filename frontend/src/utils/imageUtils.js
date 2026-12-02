@@ -16,8 +16,12 @@ export const getImageUrl = (imagePath) => {
   if (path.startsWith('http://') || path.startsWith('https://')) {
     // Check for Supabase URL (Intercept with Backend Proxy to bypass ISP Jio blocks)
     if (path.includes('supabase.co')) {
-      const backendUrl = API_URL.replace(/\/api$/, ''); // Remove /api suffix if present
-      return `${backendUrl}/api/proxy-image?url=${encodeURIComponent(path)}`;
+      // In production, route images straight to Render backend instead of Vercel's /api rewrite
+      // proxy so image traffic never competes with critical auction API calls.
+      const proxyBase = import.meta.env.VITE_API_URL
+        ? API_URL.replace(/\/api$/, '')
+        : (import.meta.env.PROD ? 'https://ezauction.onrender.com' : '');
+      return `${proxyBase}/api/proxy-image?url=${encodeURIComponent(path)}`;
     }
     // Check for Google Drive URL
     const driveRegex = /(?:drive\.google\.com\/(?:file\/d\/|open\?id=)|docs\.google\.com\/uc\?id=)([a-zA-Z0-9_-]+)/;

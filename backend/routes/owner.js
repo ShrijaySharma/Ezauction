@@ -1,7 +1,7 @@
 import express from 'express';
 import { requireAuth, requireOwner } from '../middleware/auth.js';
 import { supabase } from '../supabaseClient.js';
-import { getAuctionState, getAdminAnonymousBid, clearAdminAnonymousBid } from '../auctionState.js';
+import { getAuctionState, getAdminAnonymousBid, clearAdminAnonymousBid, getCachedCurrentPlayer, setCachedCurrentPlayer } from '../auctionState.js';
 
 const router = express.Router({ mergeParams: true });
 
@@ -43,9 +43,18 @@ router.get('/current-info', async (req, res) => {
 
         const promises = [qSold, qUnsold, qAvail];
 
-        // If a player is current, fetch player and highest bid
+        // If a player is current, reuse cached player row when available
+        let cachedPlayer = null;
         if (state && state.current_player_id) {
-            promises.push(supabase.from('players').select('*').eq('id', state.current_player_id).eq('auction_id', auctionId).single());
+            const candidate = getCachedCurrentPlayer(auctionId);
+            if (candidate && Number(candidate.id) === Number(state.current_player_id)) {
+                cachedPlayer = candidate;
+            }
+            promises.push(
+                cachedPlayer
+                    ? Promise.resolve({ data: cachedPlayer, error: null })
+                    : supabase.from('players').select('*').eq('id', state.current_player_id).eq('auction_id', auctionId).single()
+            );
             promises.push(
                 supabase.from('bids')
                     .select('*')
@@ -80,6 +89,7 @@ router.get('/current-info', async (req, res) => {
 
         if (playerResult && playerResult.data) {
             player = playerResult.data;
+            if (!cachedPlayer) setCachedCurrentPlayer(auctionId, player);
             if (bidResult && bidResult.data) {
                 const b = bidResult.data;
                 // We need the team name for the highest bid. 

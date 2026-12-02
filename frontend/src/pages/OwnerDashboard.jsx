@@ -135,10 +135,16 @@ function OwnerDashboard({ user }) {
     loadCurrentInfo();
 
     // Socket event listeners
+    let playerLoadedSyncTimer = null;
     newSocket.on('player-loaded', (data) => {
       setCurrentPlayer(data.player);
       setHighestBid(null);
-      loadCurrentInfo(); // Full resync on new player context
+      // Stagger owner resyncs (100-550ms) so 10-15 owner screens don't hit Supabase at the exact same ms
+      if (playerLoadedSyncTimer) clearTimeout(playerLoadedSyncTimer);
+      playerLoadedSyncTimer = setTimeout(() => {
+        playerLoadedSyncTimer = null;
+        loadCurrentInfo();
+      }, 100 + Math.floor(Math.random() * 450));
     });
 
     newSocket.on('bid-placed', (data) => {
@@ -249,6 +255,7 @@ function OwnerDashboard({ user }) {
     });
 
     return () => {
+      if (playerLoadedSyncTimer) clearTimeout(playerLoadedSyncTimer);
       newSocket.close();
     };
   }, []);

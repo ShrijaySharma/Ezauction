@@ -222,13 +222,13 @@ export function clearVirtualBids(auctionId) {
 
 // ─── Current Player Cache (per auction, full player row) ──────────────────────
 export function setCachedCurrentPlayer(auctionId, player) {
-    currentPlayerCaches.set(auctionId, player || null);
+    currentPlayerCaches.set(String(auctionId), player || null);
 }
 export function getCachedCurrentPlayer(auctionId) {
-    return currentPlayerCaches.get(auctionId) ?? null;
+    return currentPlayerCaches.get(String(auctionId)) ?? null;
 }
 export function clearCachedCurrentPlayer(auctionId) {
-    currentPlayerCaches.delete(auctionId);
+    currentPlayerCaches.delete(String(auctionId));
 }
 
 // ─── Team Budget Cache (per auction) ─────────────────────────────────────────

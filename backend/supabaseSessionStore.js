@@ -7,10 +7,9 @@ import { supabase } from './supabaseClient.js';
 
 // ── In-process session cache ──────────────────────────────────────────────────
 // Avoids a Supabase round-trip on every authenticated API request.
-// Cache TTL is 30 seconds — short enough that a logout invalidates quickly,
-// long enough to absorb the rapid burst of requests during active bidding
-// (each bid = HTTP request = session lookup; at 1 bid/sec this saves ~30 DB reads/min).
-const SESSION_CACHE_TTL_MS = 30_000;
+// 10-minute TTL absorbs multi-user auction bursts without periodic 30s expiry waves.
+// Logout (destroy) and login/updates (set) invalidate the entry immediately.
+const SESSION_CACHE_TTL_MS = 10 * 60 * 1000;
 const sessionCache = new Map(); // sid → { data, expiresAt: Date, cachedAt: number }
 
 function cacheGet(sid) {

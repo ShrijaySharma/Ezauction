@@ -440,6 +440,7 @@ router.delete('/players-all', async (req, res) => {
     clearAdminAnonymousBid(auctionId);
     clearVirtualBids(auctionId);
     resetTradingWindowState(auctionId);
+    clearCachedCurrentPlayer(auctionId);
     clearPendingPlayersCache(auctionId);  // All players deleted — pending cache is fully stale
     clearTeamBudgetCache(auctionId);      // Teams deleted — budget cache also stale
     await refreshAuctionState(auctionId); // Sync Cache

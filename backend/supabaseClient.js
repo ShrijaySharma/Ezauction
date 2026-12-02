@@ -16,20 +16,69 @@ if (!supabaseUrl || !supabaseKey) {
     console.error('❌ Supabase URL or Key missing in .env');
 }
 
-// Custom fetch with a 30-second abort timeout.
-// 30 s is long enough for all normal queries and short uploads, but will
-// abort any truly stalled Supabase connection before the client (browser)
-// hits its own 12 s / 20 s timeout and shows an error.
-// NOTE: Bulk upload (CSV) uses its own 600 s frontend timeout and calls
-// Supabase storage.upload() which uses its own internal fetch — this
-// wrapper only affects the JS query client (select/insert/update/delete),
-// NOT storage.upload(), so bulk upload is completely unaffected.
-const QUERY_TIMEOUT_MS = 30_000; // 30 seconds
-function fetchWithTimeout(url, options = {}) {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), QUERY_TIMEOUT_MS);
-    return fetch(url, { ...options, signal: controller.signal })
-        .finally(() => clearTimeout(timer));
+// Custom fetch with fast-fail timeout + safe automatic retries for reads.
+// - Read queries (GET/HEAD, excluding /storage/v1/) use a 6s timeout and retry
+//   up to 2 times on transient network/abort/502-504 errors so a dead keep-alive
+//   socket recovers in ~250ms instead of hanging until browser 20s timeout.
+// - Write mutations (POST/PATCH/PUT/DELETE) NEVER retry blindly (zero risk of
+//   double-bidding or double-deduction) and keep generous 20s-30s headroom.
+// - Storage uploads keep generous timeout so 600s bulk photo import is unaffected.
+const READ_TIMEOUT_MS = 6_000;
+const WRITE_TIMEOUT_MS = 30_000;
+const STORAGE_TIMEOUT_MS = 30_000;
+const MAX_READ_ATTEMPTS = 3;
+
+function combineSignals(signalA, signalB) {
+    if (!signalA) return signalB;
+    if (typeof AbortSignal.any === 'function') {
+        return AbortSignal.any([signalA, signalB]);
+    }
+    const combined = new AbortController();
+    const forwardAbort = () => combined.abort();
+    if (signalA.aborted) combined.abort();
+    else signalA.addEventListener('abort', forwardAbort, { once: true });
+    signalB.addEventListener('abort', forwardAbort, { once: true });
+    return combined.signal;
+}
+
+async function fetchWithTimeout(url, options = {}) {
+    const method = (options.method || 'GET').toUpperCase();
+    const urlStr = String(url);
+    const isStorage = urlStr.includes('/storage/v1/');
+    const isSafeRead = (method === 'GET' || method === 'HEAD') && !isStorage;
+    const timeoutMs = isStorage ? STORAGE_TIMEOUT_MS : (isSafeRead ? READ_TIMEOUT_MS : WRITE_TIMEOUT_MS);
+    const maxAttempts = isSafeRead ? MAX_READ_ATTEMPTS : 1;
+
+    let lastError;
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+        if (options.signal?.aborted) {
+            throw options.signal.reason || new Error('Aborted');
+        }
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), timeoutMs);
+        try {
+            const response = await fetch(url, {
+                ...options,
+                signal: combineSignals(options.signal, controller.signal)
+            });
+            clearTimeout(timer);
+
+            // Retry transient gateway hiccups on idempotent reads only
+            if (isSafeRead && attempt < maxAttempts && [502, 503, 504].includes(response.status)) {
+                await new Promise(r => setTimeout(r, 100 * attempt));
+                continue;
+            }
+            return response;
+        } catch (err) {
+            clearTimeout(timer);
+            lastError = err;
+            if (options.signal?.aborted || !isSafeRead || attempt >= maxAttempts) {
+                throw err;
+            }
+            await new Promise(r => setTimeout(r, 100 * attempt));
+        }
+    }
+    throw lastError;
 }
 
 export const supabase = createClient(supabaseUrl, supabaseKey, {

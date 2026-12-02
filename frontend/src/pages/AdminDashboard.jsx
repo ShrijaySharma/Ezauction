@@ -258,7 +258,6 @@ function AdminDashboard({ user }) {
       } else {
         setSelectedPlayerId('');
       }
-      loadPlayers(); // Refresh player list to show updated statuses
       if (showTeamSquads) {
         loadTeamSquads(); // Refresh team squads if modal is open
       }
@@ -321,8 +320,38 @@ function AdminDashboard({ user }) {
     });
 
     newSocket.on('player-marked', (data) => {
-      // Next player auto-loaded via player-loaded event; no need to refetch
       console.log('[Socket:Admin] player-marked', data);
+      if (data && data.status && data.playerId != null) {
+        // Patch the marked player inline instead of re-downloading the full players table
+        setPlayers(prev => prev.map(p => {
+          if (Number(p.id) !== Number(data.playerId)) return p;
+          if (data.status === 'SOLD') {
+            return {
+              ...p,
+              status: 'SOLD',
+              sold_price: data.soldPrice ?? null,
+              sold_to_team: data.soldToTeam ?? null,
+              team_name: data.soldToTeamName || p.team_name || null,
+              was_unsold: 0,
+              is_owner_pick: data.isOwnerPick ? true : p.is_owner_pick
+            };
+          }
+          return {
+            ...p,
+            status: 'UNSOLD',
+            sold_price: null,
+            sold_to_team: null,
+            team_name: null,
+            was_unsold: 1
+          };
+        }));
+      } else {
+        // Fallback for reset-unsold-tag or partial payloads
+        loadPlayers();
+      }
+      if (showTeamSquads) {
+        loadTeamSquads();
+      }
     });
 
     newSocket.on('bidding-reset', (data) => {
@@ -376,13 +405,6 @@ function AdminDashboard({ user }) {
 
     newSocket.on('team-deleted', () => {
       loadTeams();
-    });
-
-    newSocket.on('player-marked', () => {
-      // Reload team squads if modal is open
-      if (showTeamSquads) {
-        loadTeamSquads();
-      }
     });
 
     newSocket.on('player-removed-from-team', () => {
@@ -582,8 +604,6 @@ function AdminDashboard({ user }) {
         setSelectedPlayerId(res.player.id.toString());
         setLoadPlayerSearch('');
         setConsolePlayerSearch('');
-        loadCurrentBid();
-        loadPlayers();
         if (showTeamSquads) loadTeamSquads();
       }
     } catch (error) {

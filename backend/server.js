@@ -5,6 +5,7 @@ import session from 'express-session';
 import cors from 'cors';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
+import { Readable } from 'stream';
 
 import authRoutes from './routes/auth.js';
 import adminRoutes from './routes/admin.js';
@@ -17,7 +18,7 @@ import { requireAuctionScope } from './middleware/auth.js';
 import bcrypt from 'bcrypt';
 import { supabase } from './supabaseClient.js';
 import { SupabaseSessionStore } from './supabaseSessionStore.js';
-import { refreshAuctionState, refreshAllAuctionStates, getAuctionState, getAdminAnonymousBid, pushVirtualBid, getVirtualHighestBid } from './auctionState.js';
+import { refreshAuctionState, refreshAllAuctionStates, getAuctionState, getAdminAnonymousBid, pushVirtualBid, getVirtualHighestBid, getCachedCurrentPlayer, setCachedCurrentPlayer } from './auctionState.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -71,31 +72,44 @@ app.set('trust proxy', 1);
 
 // ── Image proxy (BEFORE session middleware) ───────────────────────────────────
 // Must be registered before app.use(session(...)) so proxy requests never
-// trigger a session DB touch, preventing 100-300 simultaneous DB writes when
-// the catalog loads. Images are streamed (not buffered) to avoid RAM spikes on
-// Render's shared 512MB instance. An in-memory LRU cache avoids re-fetching
-// the same image from Supabase on repeated requests.
+// trigger a session DB touch. Caches small images up to a strict 25MB RAM cap
+// (prevents 512MB Render GC freezes) and streams larger responses directly.
+// Uses a 6s upstream timeout so a stalled storage fetch cannot hang the event loop.
 
-const PROXY_CACHE_MAX = 200;              // max cached images
-const PROXY_CACHE_TTL = 60 * 60 * 1000;  // 1 hour
-const proxyCache = new Map();             // urlKey → { buf, contentType, cachedAt }
+const PROXY_CACHE_MAX_ENTRIES = 250;
+const PROXY_CACHE_MAX_BYTES = 25 * 1024 * 1024; // 25 MB RAM hard cap
+const PROXY_MAX_SINGLE_CACHE_BYTES = 512 * 1024; // Only cache items <= 512 KB
+const PROXY_CACHE_TTL = 60 * 60 * 1000;         // 1 hour
+const PROXY_FETCH_TIMEOUT_MS = 6_000;           // 6s upstream timeout
+const proxyCache = new Map();                   // urlKey → { buf, contentType, cachedAt }
+let proxyCacheBytes = 0;
+
+function proxyCacheDelete(key) {
+  const existing = proxyCache.get(key);
+  if (existing) {
+    proxyCacheBytes -= existing.buf.length;
+    proxyCache.delete(key);
+  }
+}
 
 function proxyCacheGet(key) {
   const entry = proxyCache.get(key);
   if (!entry) return null;
   if (Date.now() - entry.cachedAt > PROXY_CACHE_TTL) {
-    proxyCache.delete(key);
+    proxyCacheDelete(key);
     return null;
   }
   return entry;
 }
 
 function proxyCacheSet(key, buf, contentType) {
-  if (proxyCache.size >= PROXY_CACHE_MAX) {
-    // Evict oldest entry
-    proxyCache.delete(proxyCache.keys().next().value);
+  if (buf.length > PROXY_MAX_SINGLE_CACHE_BYTES) return;
+  if (proxyCache.has(key)) proxyCacheDelete(key);
+  while ((proxyCache.size >= PROXY_CACHE_MAX_ENTRIES || proxyCacheBytes + buf.length > PROXY_CACHE_MAX_BYTES) && proxyCache.size > 0) {
+    proxyCacheDelete(proxyCache.keys().next().value);
   }
   proxyCache.set(key, { buf, contentType, cachedAt: Date.now() });
+  proxyCacheBytes += buf.length;
 }
 
 app.get('/api/proxy-image', async (req, res) => {
@@ -103,6 +117,9 @@ app.get('/api/proxy-image', async (req, res) => {
   if (!imageUrl) {
     return res.status(400).send('URL query parameter is required');
   }
+
+  // Allow direct cross-origin <img> / PDF canvas fetch without going through Vercel proxy
+  res.setHeader('Access-Control-Allow-Origin', '*');
 
   // This endpoint is public, so never let it become a general-purpose server
   // side request proxy. Player assets are stored only in this Supabase project.
@@ -127,26 +144,41 @@ app.get('/api/proxy-image', async (req, res) => {
     return res.send(cached.buf);
   }
 
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), PROXY_FETCH_TIMEOUT_MS);
   try {
     // Fetch image from Supabase via Render's backend (not blocked by Jio)
-    const response = await fetch(parsedImageUrl);
+    const response = await fetch(parsedImageUrl, { signal: controller.signal });
+    clearTimeout(timer);
 
     if (!response.ok) {
       return res.status(response.status).send('Failed to fetch image from Supabase');
     }
 
     const contentType = response.headers.get('content-type') || 'image/webp';
+    const contentLength = parseInt(response.headers.get('content-length') || '0', 10);
     res.setHeader('Content-Type', contentType);
     res.setHeader('Cache-Control', 'public, max-age=31536000');
     res.setHeader('X-Proxy-Cache', 'MISS');
 
-    // Buffer once, cache it, then send — small images fit easily in RAM and
-    // the cache stops Supabase re-fetches for the same player across viewers.
+    // Large images stream straight to response without holding Node RAM
+    if (contentLength > PROXY_MAX_SINGLE_CACHE_BYTES && response.body) {
+      Readable.fromWeb(response.body).on('error', () => {
+        if (!res.headersSent) res.status(502).end();
+        else res.end();
+      }).pipe(res);
+      return;
+    }
+
     const buffer = await response.arrayBuffer();
     const buf = Buffer.from(buffer);
     proxyCacheSet(cacheKey, buf, contentType);
     res.send(buf);
   } catch (error) {
+    clearTimeout(timer);
+    if (error?.name === 'AbortError') {
+      return res.status(504).send('Upstream image fetch timed out');
+    }
     console.error('Proxy Error:', error);
     res.status(500).send('Internal Server Error while proxying image');
   }
@@ -253,12 +285,17 @@ auctionNamespace.on('connection', (socket) => {
       const state = getAuctionState(auctionId);
 
       if (state && state.current_player_id) {
-        const { data: player } = await supabase
-          .from('players')
-          .select('*')
-          .eq('id', state.current_player_id)
-          .eq('auction_id', auctionId)
-          .maybeSingle();
+        let player = getCachedCurrentPlayer(auctionId);
+        if (!player || Number(player.id) !== Number(state.current_player_id)) {
+          const { data: fetchedPlayer } = await supabase
+            .from('players')
+            .select('*')
+            .eq('id', state.current_player_id)
+            .eq('auction_id', auctionId)
+            .maybeSingle();
+          player = fetchedPlayer || null;
+          if (player) setCachedCurrentPlayer(auctionId, player);
+        }
 
         if (player) {
           socket.emit('player-loaded', { player });
@@ -411,6 +448,11 @@ auctionNamespace.on('connection', (socket) => {
 // There is intentionally no root Socket.IO data channel. Auction clients must
 // join /auction/:auctionId, which prevents one auction's event stream from ever
 // being broadcast to viewers of another auction.
+
+// Exceed reverse-proxy (Render / Cloudflare / Vercel) idle timeouts so Node
+// doesn't close keep-alive sockets at the 5s default beneath proxies.
+httpServer.keepAliveTimeout = 65_000;
+httpServer.headersTimeout = 66_000;
 
 // Start server
 httpServer.listen(PORT, '0.0.0.0', async () => {

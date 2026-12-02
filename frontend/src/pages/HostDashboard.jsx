@@ -58,6 +58,7 @@ function HostDashboard({ user }) {
 
   // Sponsor Branding State
   const [showSponsorModal, setShowSponsorModal] = useState(false);
+  const [sponsorLabel, setSponsorLabel] = useState('SPONSOR');
   const [sponsorName, setSponsorName] = useState('');
   const [sponsorLogo, setSponsorLogo] = useState('');
 
@@ -70,6 +71,7 @@ function HostDashboard({ user }) {
 
   const audioElementRef = useRef(null);
   const socketRef = useRef(null);
+  const preloadedImgUrlsRef = useRef(new Set());
 
   // Refs for socket callbacks to access latest state
   const currentPlayerRef = useRef(null);
@@ -103,8 +105,10 @@ function HostDashboard({ user }) {
   useEffect(() => {
     console.log('HostDashboard mounted');
     // Load local sponsor branding
+    const savedLabel = localStorage.getItem('ezauction_sponsor_label');
     const savedName = localStorage.getItem('ezauction_sponsor_name');
     const savedLogo = localStorage.getItem('ezauction_sponsor_logo');
+    if (savedLabel !== null) setSponsorLabel(savedLabel);
     if (savedName) setSponsorName(savedName);
     if (savedLogo) setSponsorLogo(savedLogo);
 
@@ -475,16 +479,20 @@ function HostDashboard({ user }) {
     try {
       const data = await hostService.getUnsoldPlayers();
       setUnsoldPlayers(data || []);
-      // Active background image preloading into browser cache
+      // Active background image preloading into browser cache (skip URLs already preloaded)
       if (Array.isArray(data)) {
         data.forEach(p => {
-          if (p.thumb_url) {
+          const thumbSrc = p.thumb_url ? getImageUrl(p.thumb_url) : null;
+          if (thumbSrc && !preloadedImgUrlsRef.current.has(thumbSrc)) {
+            preloadedImgUrlsRef.current.add(thumbSrc);
             const imgThumb = new Image();
-            imgThumb.src = getImageUrl(p.thumb_url);
+            imgThumb.src = thumbSrc;
           }
-          if (p.image) {
+          const mainSrc = p.image ? getImageUrl(p.image) : null;
+          if (mainSrc && !preloadedImgUrlsRef.current.has(mainSrc)) {
+            preloadedImgUrlsRef.current.add(mainSrc);
             const img = new Image();
-            img.src = getImageUrl(p.image);
+            img.src = mainSrc;
           }
         });
       }
@@ -669,6 +677,7 @@ function HostDashboard({ user }) {
                       highestBid={highestBid}
                       bidFlash={bidFlash}
                       teams={teams}
+                      sponsorLabel={sponsorLabel}
                       sponsorName={sponsorName}
                       sponsorLogo={sponsorLogo}
                       getImageUrl={getImageUrl}
@@ -685,6 +694,7 @@ function HostDashboard({ user }) {
                       highestBid={highestBid}
                       bidFlash={bidFlash}
                       teams={teams}
+                      sponsorLabel={sponsorLabel}
                       sponsorName={sponsorName}
                       sponsorLogo={sponsorLogo}
                       getImageUrl={getImageUrl}
@@ -701,6 +711,7 @@ function HostDashboard({ user }) {
                       highestBid={highestBid}
                       bidFlash={bidFlash}
                       teams={teams}
+                      sponsorLabel={sponsorLabel}
                       sponsorName={sponsorName}
                       sponsorLogo={sponsorLogo}
                       getImageUrl={getImageUrl}
@@ -717,6 +728,7 @@ function HostDashboard({ user }) {
                       highestBid={highestBid}
                       bidFlash={bidFlash}
                       teams={teams}
+                      sponsorLabel={sponsorLabel}
                       sponsorName={sponsorName}
                       sponsorLogo={sponsorLogo}
                       getImageUrl={getImageUrl}
@@ -733,6 +745,7 @@ function HostDashboard({ user }) {
                       highestBid={highestBid}
                       bidFlash={bidFlash}
                       teams={teams}
+                      sponsorLabel={sponsorLabel}
                       sponsorName={sponsorName}
                       sponsorLogo={sponsorLogo}
                       getImageUrl={getImageUrl}
@@ -803,6 +816,18 @@ function HostDashboard({ user }) {
               
               <div className="space-y-5 relative">
                 <div>
+                  <label className="block text-white/60 text-xs font-bold uppercase tracking-widest mb-1.5">Section Label</label>
+                  <input
+                    type="text"
+                    value={sponsorLabel}
+                    onChange={(e) => setSponsorLabel(e.target.value)}
+                    className="w-full bg-black/50 border border-white/10 rounded-xl px-4 py-3 text-white outline-none focus:border-yellow-400/50 transition-colors"
+                    placeholder="e.g. SPONSOR, ORGANISED BY"
+                  />
+                  <p className="text-white/30 text-[10px] mt-1.5">Default is &quot;SPONSOR&quot;. Change to &quot;ORGANISED BY&quot; or leave blank to hide.</p>
+                </div>
+
+                <div>
                   <label className="block text-white/60 text-xs font-bold uppercase tracking-widest mb-1.5">Sponsor Name</label>
                   <input
                     type="text"
@@ -849,6 +874,7 @@ function HostDashboard({ user }) {
                 <div className="flex gap-3 pt-4 border-t border-white/10">
                   <button
                     onClick={() => {
+                      localStorage.setItem('ezauction_sponsor_label', sponsorLabel);
                       localStorage.setItem('ezauction_sponsor_name', sponsorName);
                       if (sponsorLogo) {
                         localStorage.setItem('ezauction_sponsor_logo', sponsorLogo);

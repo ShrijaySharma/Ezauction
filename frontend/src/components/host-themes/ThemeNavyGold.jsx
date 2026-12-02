@@ -4,7 +4,7 @@ const FMT = (n) => Number(n || 0).toLocaleString('en-IN');
 
 export default function ThemeNavyGold({
   currentPlayer, currentBid, highestBid, bidFlash,
-  teams, sponsorName, sponsorLogo, getImageUrl, setPreviewImage,
+  teams, sponsorLabel = 'SPONSOR', sponsorName, sponsorLogo, getImageUrl, setPreviewImage,
   showAge = true, showCategory = true, showSerialNo = true,
 }) {
   const winningTeam = highestBid
@@ -165,10 +165,12 @@ export default function ThemeNavyGold({
       {(sponsorName || sponsorLogo) && (
         <div className="relative z-20 shrink-0 h-14 sm:h-16 md:h-20 lg:h-24 w-full bg-[#030B1A] border-t-2 border-[#C9A84C]/50 grid grid-cols-3 items-center px-4 sm:px-6 lg:px-8">
           <div className="flex items-center justify-center">
-            <span className="text-[#ECC867] text-xs sm:text-sm md:text-base font-black uppercase tracking-[0.25em] sm:tracking-[0.3em]">SPONSOR</span>
+            {sponsorLabel?.trim() && (
+              <span className="text-[#ECC867] text-xs sm:text-sm md:text-base font-black uppercase tracking-[0.25em] sm:tracking-[0.3em] text-center" style={{fontFamily:"'Noto Sans', 'Noto Sans Devanagari', sans-serif"}}>{sponsorLabel.trim()}</span>
+            )}
           </div>
           <div className="flex items-center justify-center gap-3 sm:gap-4 md:gap-5 min-w-0">
-            {sponsorLogo && <img src={sponsorLogo} alt={sponsorName || 'Sponsor'} className="max-h-9 sm:max-h-11 md:max-h-14 lg:max-h-16 object-contain shrink-0" />}
+            {sponsorLogo && <img src={sponsorLogo} alt={sponsorName || sponsorLabel || 'Sponsor'} className="max-h-9 sm:max-h-11 md:max-h-14 lg:max-h-16 object-contain shrink-0" />}
             {sponsorName && <span className="text-white font-black text-base sm:text-lg md:text-2xl lg:text-3xl leading-tight text-center whitespace-normal" style={{fontFamily:"'Noto Sans', 'Noto Sans Devanagari', sans-serif", letterSpacing:'0.03em'}}>{sponsorName}</span>}
           </div>
           <div />

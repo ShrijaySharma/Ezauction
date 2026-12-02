@@ -789,7 +789,18 @@ function Overlay() {
             refreshTeamPurses();
         });
 
+        let overlayPurseTimer = null;
+        let lastOverlaySoldPlayerId = null;
+        const scheduleOverlayPurseRefresh = (delayMs = 50) => {
+            if (overlayPurseTimer) clearTimeout(overlayPurseTimer);
+            overlayPurseTimer = setTimeout(() => {
+                overlayPurseTimer = null;
+                refreshTeamPurses();
+            }, delayMs);
+        };
+
         newSocket.on('player-loaded', (data) => {
+            lastOverlaySoldPlayerId = null;
             currentPlayerRef.current = data.player;
             setCurrentPlayer(data.player);
             setHighestBid(null);
@@ -858,15 +869,21 @@ function Overlay() {
 
         // ── Real-time Player Sold & Team Purse Updates ────────────────────────
         const handlePlayerSoldUpdate = (data) => {
-            if (data && data.soldToTeam && data.soldPrice != null) {
+            const isDuplicate = data?.playerId != null && lastOverlaySoldPlayerId === data.playerId;
+            if (data?.playerId != null) {
+                lastOverlaySoldPlayerId = data.playerId;
+            }
+            if (!isDuplicate && data && data.soldToTeam && data.soldPrice != null) {
                 setTeamPurses(prev => prev.map(t => {
                     if (t.id === data.soldToTeam || t.name === data.soldToTeam) {
+                        const currentPlayers = t.players || [];
+                        if (currentPlayers.some(p => p.id === data.playerId)) {
+                            return t;
+                        }
                         const newBudget = (t.budget != null) ? Math.max(0, t.budget - Number(data.soldPrice)) : t.budget;
                         const newSpent = (t.totalSpent || 0) + Number(data.soldPrice);
                         const newBought = (t.playersBought || 0) + 1;
-                        const currentPlayers = t.players || [];
-                        const exists = currentPlayers.some(p => p.id === data.playerId);
-                        const updatedPlayers = exists ? currentPlayers : [
+                        const updatedPlayers = [
                             ...currentPlayers,
                             {
                                 id: data.playerId,
@@ -887,9 +904,7 @@ function Overlay() {
                     return t;
                 }));
             }
-            refreshTeamPurses();
-            setTimeout(() => refreshTeamPurses(), 350);
-            setTimeout(() => refreshTeamPurses(), 800);
+            scheduleOverlayPurseRefresh(800);
         };
 
         newSocket.on('player-sold', (data) => {
@@ -910,8 +925,7 @@ function Overlay() {
             if (data && data.status === 'SOLD') {
                 handlePlayerSoldUpdate(data);
             } else {
-                refreshTeamPurses();
-                setTimeout(() => refreshTeamPurses(), 350);
+                scheduleOverlayPurseRefresh(800);
             }
         });
 
@@ -919,25 +933,24 @@ function Overlay() {
             if (data && data.teamId != null) {
                 setTeamPurses(prev => prev.map(t => (String(t.id) === String(data.teamId) || t.name === data.teamId) ? { ...t, budget: data.newBudget } : t));
             }
-            refreshTeamPurses();
-            setTimeout(() => refreshTeamPurses(), 350);
+            scheduleOverlayPurseRefresh(800);
         });
 
         newSocket.on('player-removed-from-team', () => {
-            refreshTeamPurses();
-            setTimeout(() => refreshTeamPurses(), 350);
+            lastOverlaySoldPlayerId = null;
+            scheduleOverlayPurseRefresh(50);
         });
 
         newSocket.on('trading-window-update', () => {
-            refreshTeamPurses();
-            setTimeout(() => refreshTeamPurses(), 350);
+            scheduleOverlayPurseRefresh(50);
         });
 
         newSocket.on('team-updated', () => {
-            refreshTeamPurses();
+            scheduleOverlayPurseRefresh(50);
         });
 
         return () => {
+            if (overlayPurseTimer) clearTimeout(overlayPurseTimer);
             newSocket.close();
             document.body.style.removeProperty('background');
             document.body.classList.remove('bg-transparent');
