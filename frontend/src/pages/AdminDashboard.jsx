@@ -13,6 +13,7 @@ import { getSocketUrl, getAuctionApiUrl, setCurrentAuctionId, getCurrentAuctionI
 import { THEMES, getTheme, DEFAULT_THEME } from '../utils/themeEngine';
 import { generateTeamPDF } from '../utils/generateTeamPDF';
 import { generateProfessionalTeamPDF } from '../utils/generateProfessionalPDF';
+import { generatePlayerListPDF } from '../utils/generatePlayerListPDF';
 
 // Auto-detect API URL based on current host
 const getApiUrl = () => {
@@ -150,6 +151,21 @@ function AdminDashboard({ user }) {
   const [pdfIncludePrice, setPdfIncludePrice] = useState(true);
   const [pdfExporting, setPdfExporting] = useState(false);
   const [pdfMode, setPdfMode] = useState('normal'); // 'normal' | 'professional'
+  // ── Player List PDF Export State ───────────────────────────────────────
+  const [showPlayerListPdfModal, setShowPlayerListPdfModal] = useState(false);
+  const [playerListTournamentName, setPlayerListTournamentName] = useState('');
+  const [playerListLeftLogo, setPlayerListLeftLogo] = useState(null);
+  const [playerListRightLogo, setPlayerListRightLogo] = useState(null);
+  const [playerListSortBy, setPlayerListSortBy] = useState('serial'); // 'serial' | 'alphabetical'
+  const [playerListPdfExporting, setPlayerListPdfExporting] = useState(false);
+
+  const handlePlayerListLogoUpload = (e, setter) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => setter(reader.result);
+    reader.readAsDataURL(file);
+  };
   // ───────────────────────────────────────────────────────────
 
   const enableAudio = () => {
@@ -1328,7 +1344,7 @@ function AdminDashboard({ user }) {
 
         {/* Sidebar Menu */}
         {showSidebar && (
-          <div className="fixed inset-0 z-40 bg-black/50" onClick={() => setShowSidebar(false)}>
+          <div className="fixed inset-0 z-[55] bg-black/50" onClick={() => setShowSidebar(false)}>
             <div
               className="fixed left-0 top-0 h-full w-[85vw] max-w-80 bg-gray-800 border-r border-gray-700 shadow-xl flex flex-col justify-between"
               onClick={(e) => e.stopPropagation()}
@@ -1421,20 +1437,22 @@ function AdminDashboard({ user }) {
                   </div>
                 </button>
 
-                <div className="pt-4 border-t border-gray-700 mt-4">
-                  <button
-                    onClick={() => {
-                      setShowAdminBidding(true);
-                      setShowSidebar(false);
-                    }}
-                    className="w-full px-4 py-3 bg-gradient-to-r from-orange-600 to-red-600 hover:from-orange-700 hover:to-red-700 text-white rounded-lg transition-colors text-left shadow-lg border border-orange-500"
-                  >
-                    <div className="font-bold flex items-center gap-2">
-                      <span>⚡</span> Admin Bidding Mode
-                    </div>
-                    <div className="text-sm text-orange-100">Bid on behalf of teams (Hybrid)</div>
-                  </button>
-                </div>
+                {!showAdminBidding && (
+                  <div className="pt-4 border-t border-gray-700 mt-4">
+                    <button
+                      onClick={() => {
+                        setShowAdminBidding(true);
+                        setShowSidebar(false);
+                      }}
+                      className="w-full px-4 py-3 bg-gradient-to-r from-orange-600 to-red-600 hover:from-orange-700 hover:to-red-700 text-white rounded-lg transition-colors text-left shadow-lg border border-orange-500"
+                    >
+                      <div className="font-bold flex items-center gap-2">
+                        <span>⚡</span> Admin Bidding Mode
+                      </div>
+                      <div className="text-sm text-orange-100">Bid on behalf of teams (Hybrid)</div>
+                    </button>
+                  </div>
+                )}
 
                 <button
                   onClick={() => {
@@ -1484,18 +1502,20 @@ function AdminDashboard({ user }) {
               </div>
 
               {/* Discrete Footer with Small Delete All Data */}
-              <div className="p-3 border-t border-gray-700/80 bg-gray-900/70 shrink-0">
-                <button
-                  onClick={() => {
-                    setShowSidebar(false);
-                    handleDeleteAllPlayers();
-                  }}
-                  className="w-full py-2 px-3 bg-red-950/40 hover:bg-red-900/60 text-red-400 hover:text-red-300 rounded-lg text-xs font-semibold transition-all flex items-center justify-center gap-1.5 border border-red-900/50 hover:border-red-700"
-                >
-                  <span className="text-xs">⚠️</span>
-                  <span>Delete All Data</span>
-                </button>
-              </div>
+              {!showAdminBidding && (
+                <div className="p-3 border-t border-gray-700/80 bg-gray-900/70 shrink-0">
+                  <button
+                    onClick={() => {
+                      setShowSidebar(false);
+                      handleDeleteAllPlayers();
+                    }}
+                    className="w-full py-2 px-3 bg-red-950/40 hover:bg-red-900/60 text-red-400 hover:text-red-300 rounded-lg text-xs font-semibold transition-all flex items-center justify-center gap-1.5 border border-red-900/50 hover:border-red-700"
+                  >
+                    <span className="text-xs">⚠️</span>
+                    <span>Delete All Data</span>
+                  </button>
+                </div>
+              )}
             </div>
           </div>
         )}
@@ -3182,10 +3202,20 @@ function AdminDashboard({ user }) {
 
       {/* Admin Bidding Full Screen Mode */}
       {showAdminBidding && (
-        <div className="fixed inset-0 z-50 bg-gray-900 overflow-y-auto lg:overflow-hidden flex flex-col">
+        <div className="fixed inset-0 z-40 bg-gray-900 overflow-y-auto lg:overflow-hidden flex flex-col">
           {/* Top Bar */}
           <div className="bg-gray-800 border-b border-gray-700 p-3 sm:p-4 flex flex-col xl:flex-row xl:justify-between xl:items-center gap-3 shadow-lg shrink-0">
             <div className="flex flex-wrap items-center gap-2.5 sm:gap-4">
+              {/* Hamburger Menu Button (direct access to Admin modules inside Bidding Console) */}
+              <button
+                onClick={() => setShowSidebar(!showSidebar)}
+                className="flex flex-col gap-1.5 p-2 hover:bg-gray-700 rounded-lg transition-colors shrink-0"
+                aria-label="Menu"
+              >
+                <div className="w-6 h-0.5 bg-white"></div>
+                <div className="w-6 h-0.5 bg-white"></div>
+                <div className="w-6 h-0.5 bg-white"></div>
+              </button>
               <h2 className="text-lg sm:text-2xl font-bold text-white flex items-center gap-2">
                 <span>⚡</span> Admin Bidding Console
               </h2>
@@ -3938,6 +3968,17 @@ function AdminDashboard({ user }) {
                   </div>
                   <span className="text-emerald-400 text-xs font-bold">↗</span>
                 </button>
+                <button
+                  onClick={() => { setShowPlayerListPdfModal(true); }}
+                  className="mt-2.5 w-full flex items-center gap-3 px-4 py-3 rounded-xl border-2 border-blue-500/40 bg-blue-500/10 hover:bg-blue-500/20 hover:border-blue-400/60 transition-all text-left"
+                >
+                  <span className="text-2xl">📋</span>
+                  <div className="flex-1">
+                    <div className="text-white font-bold">Player List</div>
+                    <div className="text-white/40 text-xs">Auction player list PDF</div>
+                  </div>
+                  <span className="text-blue-400 text-xs font-bold">↗</span>
+                </button>
               </div>
 
               {/* ── Save message ── */}
@@ -4177,6 +4218,182 @@ function AdminDashboard({ user }) {
                 <button
                   onClick={() => { if (!pdfExporting) setShowPdfModal(false); }}
                   disabled={pdfExporting}
+                  className="px-5 bg-white/5 text-white/70 font-bold rounded-xl hover:bg-white/10 transition-colors border border-white/10 disabled:opacity-40"
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+      {/* ─────────────────────────────────────────────────────────────────────── */}
+
+      {/* ── Player List PDF Export Modal ───────────────────────────────────────── */}
+      {showPlayerListPdfModal && (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center p-4">
+          <div className="absolute inset-0 bg-black/85 backdrop-blur-sm" onClick={() => { if (!playerListPdfExporting) setShowPlayerListPdfModal(false); }} />
+          <div className="relative w-full max-w-md max-h-[90vh] overflow-y-auto bg-gray-900 border border-blue-500/40 rounded-2xl shadow-2xl">
+            {/* Header */}
+            <div className="flex items-center justify-between px-6 py-4 border-b border-white/10 bg-white/5 sticky top-0 z-10 backdrop-blur-md">
+              <div>
+                <h3 className="text-white font-black text-xl flex items-center gap-2">📋 Player List PDF</h3>
+                <p className="text-white/40 text-xs mt-0.5">{players.length} Players</p>
+              </div>
+              <button
+                onClick={() => { if (!playerListPdfExporting) setShowPlayerListPdfModal(false); }}
+                className="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 text-white/70 flex items-center justify-center text-sm font-bold transition-colors"
+              >✕</button>
+            </div>
+
+            <div className="p-6 space-y-5">
+              {/* Tournament Name */}
+              <div>
+                <label className="text-white/60 text-xs font-bold uppercase tracking-wider block mb-2">
+                  Tournament Name
+                </label>
+                <input
+                  type="text"
+                  value={playerListTournamentName}
+                  onChange={e => setPlayerListTournamentName(e.target.value)}
+                  placeholder="Tournament Name"
+                  className="w-full px-4 py-3 bg-white/5 border border-white/15 rounded-xl text-white text-sm placeholder-white/25 focus:outline-none focus:border-blue-400 transition-colors"
+                />
+              </div>
+
+              {/* Left & Right Logos */}
+              <div className="grid grid-cols-2 gap-3">
+                {/* Left Logo */}
+                <div className="p-3 rounded-xl bg-white/5 border border-white/10">
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-white/60 text-xs font-bold uppercase tracking-wider">Left Logo</span>
+                    {playerListLeftLogo && (
+                      <button
+                        type="button"
+                        onClick={() => setPlayerListLeftLogo(null)}
+                        className="text-rose-400 hover:text-rose-300 text-xs font-bold"
+                      >
+                        Remove
+                      </button>
+                    )}
+                  </div>
+                  <label className="block cursor-pointer">
+                    <div className="h-20 rounded-lg border border-dashed border-white/20 bg-black/30 hover:border-blue-400/60 transition-colors flex items-center justify-center overflow-hidden p-2">
+                      {playerListLeftLogo ? (
+                        <img src={playerListLeftLogo} alt="Left Logo" className="max-h-full max-w-full object-contain" />
+                      ) : (
+                        <span className="text-white/40 text-xs text-center">+ Upload</span>
+                      )}
+                    </div>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={e => { handlePlayerListLogoUpload(e, setPlayerListLeftLogo); e.target.value = ''; }}
+                      className="hidden"
+                    />
+                  </label>
+                </div>
+
+                {/* Right Logo */}
+                <div className="p-3 rounded-xl bg-white/5 border border-white/10">
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-white/60 text-xs font-bold uppercase tracking-wider">Right Logo</span>
+                    {playerListRightLogo && (
+                      <button
+                        type="button"
+                        onClick={() => setPlayerListRightLogo(null)}
+                        className="text-rose-400 hover:text-rose-300 text-xs font-bold"
+                      >
+                        Remove
+                      </button>
+                    )}
+                  </div>
+                  <label className="block cursor-pointer">
+                    <div className="h-20 rounded-lg border border-dashed border-white/20 bg-black/30 hover:border-blue-400/60 transition-colors flex items-center justify-center overflow-hidden p-2">
+                      {playerListRightLogo ? (
+                        <img src={playerListRightLogo} alt="Right Logo" className="max-h-full max-w-full object-contain" />
+                      ) : (
+                        <span className="text-white/40 text-xs text-center">+ Upload</span>
+                      )}
+                    </div>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={e => { handlePlayerListLogoUpload(e, setPlayerListRightLogo); e.target.value = ''; }}
+                      className="hidden"
+                    />
+                  </label>
+                </div>
+              </div>
+
+              {/* Sorting Option */}
+              <div>
+                <label className="text-white/60 text-xs font-bold uppercase tracking-wider block mb-2">
+                  Sort By
+                </label>
+                <div className="flex gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setPlayerListSortBy('serial')}
+                    className={`flex-1 flex items-center gap-2 px-4 py-3 rounded-xl border-2 transition-all text-left ${playerListSortBy === 'serial'
+                      ? 'border-blue-400 bg-blue-500/15 text-white'
+                      : 'border-white/10 bg-white/5 text-white/50 hover:border-white/25'
+                      }`}
+                  >
+                    <span className="text-lg">🔢</span>
+                    <div className="font-bold text-sm">Serial No.</div>
+                    {playerListSortBy === 'serial' && <span className="ml-auto text-blue-300 font-bold">✓</span>}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPlayerListSortBy('alphabetical')}
+                    className={`flex-1 flex items-center gap-2 px-4 py-3 rounded-xl border-2 transition-all text-left ${playerListSortBy === 'alphabetical'
+                      ? 'border-blue-400 bg-blue-500/15 text-white'
+                      : 'border-white/10 bg-white/5 text-white/50 hover:border-white/25'
+                      }`}
+                  >
+                    <span className="text-lg">🔤</span>
+                    <div className="font-bold text-sm">Alphabetical</div>
+                    {playerListSortBy === 'alphabetical' && <span className="ml-auto text-blue-300 font-bold">✓</span>}
+                  </button>
+                </div>
+              </div>
+
+              {/* Actions */}
+              <div className="flex gap-3 pt-1">
+                <button
+                  disabled={playerListPdfExporting}
+                  onClick={async () => {
+                    setPlayerListPdfExporting(true);
+                    try {
+                      await generatePlayerListPDF({
+                        tournamentName: playerListTournamentName.trim(),
+                        leftLogoDataUrl: playerListLeftLogo,
+                        rightLogoDataUrl: playerListRightLogo,
+                        sortBy: playerListSortBy,
+                        themeKey: broadcastTheme,
+                        players,
+                        getImageUrl,
+                      });
+                      setShowPlayerListPdfModal(false);
+                    } catch (err) {
+                      console.error('Player List PDF export failed:', err);
+                      alert('Player List PDF export failed. Please try again.');
+                    } finally {
+                      setPlayerListPdfExporting(false);
+                    }
+                  }}
+                  className="flex-1 py-3 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-black rounded-xl transition-all shadow-lg flex items-center justify-center gap-2 disabled:opacity-50"
+                >
+                  {playerListPdfExporting ? (
+                    <><span className="animate-spin inline-block">⏳</span> Generating PDF...</>
+                  ) : (
+                    <><span>📥</span> Generate Player List</>
+                  )}
+                </button>
+                <button
+                  onClick={() => { if (!playerListPdfExporting) setShowPlayerListPdfModal(false); }}
+                  disabled={playerListPdfExporting}
                   className="px-5 bg-white/5 text-white/70 font-bold rounded-xl hover:bg-white/10 transition-colors border border-white/10 disabled:opacity-40"
                 >
                   Cancel

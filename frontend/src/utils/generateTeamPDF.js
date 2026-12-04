@@ -7,7 +7,7 @@ import { jsPDF } from 'jspdf';
 import html2canvas from 'html2canvas';
 
 // ─── Theme Palettes ──────────────────────────────────────────────────────────
-const THEMES = {
+export const THEMES = {
   black_gold: {
     bg: '#0B0B0C',
     pageGradient: 'radial-gradient(circle at 50% 0%, #1c1708 0%, #0c0b09 50%, #060606 100%)',
@@ -158,6 +158,89 @@ function createEl(tag, styles, content) {
   return el;
 }
 
+/**
+ * Renders a crisp 2x Canvas pill image so html2canvas never drops badge text downward.
+ */
+export function createPillBadgeDataUrl({
+  text,
+  bg,
+  border,
+  borderWidth = 1.2,
+  color,
+  fontSize = 10,
+  height = 20,
+  padX = 8,
+  radius,
+  letterSpacing = 0.3,
+  dotColor = null,
+}) {
+  const scale = 2;
+  const c = document.createElement('canvas');
+  const ctx = c.getContext('2d');
+  ctx.font = `bold ${fontSize}px ${FONT_FAMILY_FALLBACK}`;
+
+  const chars = [...String(text || '')];
+  const charWidths = chars.map(ch => ctx.measureText(ch).width);
+  const textW = charWidths.reduce((a, b) => a + b, 0) + letterSpacing * Math.max(0, chars.length - 1);
+  const dotSpan = dotColor ? 13 : 0; // 7px dot + 6px gap
+  const w = Math.max(height + 6, Math.ceil(textW + dotSpan + padX * 2));
+  const h = height;
+  c.width = w * scale;
+  c.height = h * scale;
+  ctx.scale(scale, scale);
+
+  const r = Math.min(radius ?? h / 2, w / 2, h / 2);
+  const bw = borderWidth;
+  const rx = bw / 2;
+  const ry = bw / 2;
+  const rw = w - bw;
+  const rh = h - bw;
+
+  ctx.beginPath();
+  ctx.moveTo(rx + r, ry);
+  ctx.lineTo(rx + rw - r, ry);
+  ctx.quadraticCurveTo(rx + rw, ry, rx + rw, ry + r);
+  ctx.lineTo(rx + rw, ry + rh - r);
+  ctx.quadraticCurveTo(rx + rw, ry + rh, rx + rw - r, ry + rh);
+  ctx.lineTo(rx + r, ry + rh);
+  ctx.quadraticCurveTo(rx, ry + rh, rx, ry + rh - r);
+  ctx.lineTo(rx, ry + r);
+  ctx.quadraticCurveTo(rx, ry, rx + r, ry);
+  ctx.closePath();
+
+  if (bg) {
+    ctx.fillStyle = bg;
+    ctx.fill();
+  }
+  if (border && bw > 0) {
+    ctx.lineWidth = bw;
+    ctx.strokeStyle = border;
+    ctx.stroke();
+  }
+
+  const contentStart = (w - (textW + dotSpan)) / 2;
+  if (dotColor) {
+    ctx.beginPath();
+    ctx.arc(contentStart + 3.5, h / 2, 3.5, 0, Math.PI * 2);
+    ctx.fillStyle = dotColor;
+    ctx.fill();
+  }
+
+  ctx.font = `bold ${fontSize}px ${FONT_FAMILY_FALLBACK}`;
+  ctx.fillStyle = color;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  let cursor = contentStart + dotSpan;
+  chars.forEach((ch, idx) => {
+    ctx.fillText(ch, cursor, h / 2 + 0.5);
+    cursor += charWidths[idx] + letterSpacing;
+  });
+
+  return { dataUrl: c.toDataURL('image/png'), width: w, height: h };
+}
+
+const FONT_FAMILY_FALLBACK = 'Arial, Helvetica, sans-serif';
+
 // ─── COVER PAGE BUILDER ──────────────────────────────────────────────────────
 function buildCoverPage(tk, tournamentName, teams, logoBase64) {
   const page = createEl('div', `
@@ -239,33 +322,26 @@ function buildCoverPage(tk, tournamentName, teams, logoBase64) {
     `, 'EZAuction'));
   }
 
-  const liveBadge = createEl('div', `
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-    background: ${tk.accentDim};
-    border: 1px solid ${tk.headerBorder};
-    border-radius: 14px;
-    height: 26px;
-    padding: 0 14px;
+  const liveBadgeData = createPillBadgeDataUrl({
+    text: 'OFFICIAL AUCTION RECORD',
+    bg: tk.accentDim,
+    border: tk.headerBorder,
+    borderWidth: 1,
+    color: tk.accent,
+    fontSize: 10,
+    height: 26,
+    padX: 14,
+    radius: 13,
+    letterSpacing: 1.5,
+    dotColor: tk.accent,
+  });
+  const liveBadge = createEl('img', `
+    width: ${liveBadgeData.width}px;
+    height: ${liveBadgeData.height}px;
     margin-top: 8px;
-    box-sizing: border-box;
+    display: block;
   `);
-  liveBadge.appendChild(createEl('span', `
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-    background: ${tk.accent};
-    display: inline-block;
-  `));
-  liveBadge.appendChild(createEl('span', `
-    font-size: 10px;
-    font-weight: 800;
-    color: ${tk.accent};
-    letter-spacing: 1.5px;
-    line-height: 14px;
-  `, 'OFFICIAL AUCTION RECORD'));
+  liveBadge.src = liveBadgeData.dataUrl;
   brandSection.appendChild(liveBadge);
 
   page.appendChild(brandSection);
@@ -418,23 +494,25 @@ function buildCoverPage(tk, tournamentName, teams, logoBase64) {
       line-height: 18px;
     `, tName));
 
-    const right = createEl('div', `
-      display: inline-block;
-      text-align: center;
-      vertical-align: middle;
-      background: ${tk.accentDim};
-      height: 24px;
-      line-height: 22px;
-      padding: 0 12px;
-      border-radius: 12px;
-      border: 1px solid ${tk.cardBorder};
-      box-sizing: border-box;
-      font-size: 11px;
-      font-weight: 800;
-      color: ${tk.accent};
-      font-family: ${FONT_STACK};
-      white-space: nowrap;
-    `, `${count} Player${count !== 1 ? 's' : ''}`);
+    const countBadgeData = createPillBadgeDataUrl({
+      text: `${count} Player${count !== 1 ? 's' : ''}`,
+      bg: tk.accentDim,
+      border: tk.cardBorder,
+      borderWidth: 1,
+      color: tk.accent,
+      fontSize: 11,
+      height: 24,
+      padX: 12,
+      radius: 12,
+      letterSpacing: 0.2,
+    });
+    const right = createEl('img', `
+      width: ${countBadgeData.width}px;
+      height: ${countBadgeData.height}px;
+      display: block;
+      flex-shrink: 0;
+    `);
+    right.src = countBadgeData.dataUrl;
 
     row.appendChild(left);
     row.appendChild(right);
@@ -602,23 +680,26 @@ function buildTeamPage(tk, team, players, tournamentName, includeBidPrice, logoB
   `, teamName));
 
   const subRow = createEl('div', `display: flex; align-items: center; gap: 10px; margin-top: 4px;`);
-  subRow.appendChild(createEl('div', `
-    display: inline-block;
-    background: ${tk.accentDim};
-    color: ${tk.accent};
-    border: 1px solid ${tk.cardBorder};
-    height: 22px;
-    line-height: 20px;
-    padding: 0 12px;
-    border-radius: 11px;
-    font-size: 11px;
-    font-weight: 800;
-    text-align: center;
-    vertical-align: middle;
-    box-sizing: border-box;
-    white-space: nowrap;
-    font-family: ${FONT_STACK};
-  `, `${players.length} PLAYER${players.length !== 1 ? 'S' : ''}`));
+  const squadCountBadge = createPillBadgeDataUrl({
+    text: `${players.length} PLAYER${players.length !== 1 ? 'S' : ''}`,
+    bg: tk.accentDim,
+    border: tk.cardBorder,
+    borderWidth: 1,
+    color: tk.accent,
+    fontSize: 11,
+    height: 22,
+    padX: 12,
+    radius: 11,
+    letterSpacing: 0.3,
+  });
+  const squadCountImg = createEl('img', `
+    width: ${squadCountBadge.width}px;
+    height: ${squadCountBadge.height}px;
+    display: block;
+    flex-shrink: 0;
+  `);
+  squadCountImg.src = squadCountBadge.dataUrl;
+  subRow.appendChild(squadCountImg);
 
   subRow.appendChild(createEl('span', `
     color: ${tk.textSecondary};
@@ -670,14 +751,15 @@ function buildTeamPage(tk, team, players, tournamentName, includeBidPrice, logoB
   // Table Columns Width Calculation
   // Total usable width ~ 720px
   // Col 1 (#): 40px
-  // Col 2 (Photo): 52px
-  // Col 3 (Player Name): flex: 1 (~260px)
-  // Col 4 (Role): 160px
-  // Col 5 (Age): 50px
-  // Col 6 (Price - optional): 120px
+  // Col 2 (SR NO): 56px
+  // Col 3 (PHOTO): 50px
+  // Col 4 (PLAYER NAME): flex: 1
+  // Col 5 (ROLE): 152px
+  // Col 6 (AGE): 50px
+  // Col 7 (PRICE - optional): 116px
 
   const priceColHtml = includeBidPrice ? `
-    <div style="width: 120px; text-align: right; padding-right: 18px; font-size: 10px; font-weight: 800; color: ${tk.accent}; letter-spacing: 1px; line-height: 14px;">
+    <div style="width: 116px; text-align: right; padding-right: 18px; font-size: 10px; font-weight: 800; color: ${tk.accent}; letter-spacing: 1px; line-height: 14px;">
       SOLD PRICE
     </div>
   ` : '';
@@ -689,11 +771,12 @@ function buildTeamPage(tk, team, players, tournamentName, includeBidPrice, logoB
     border-bottom: 1.5px solid ${tk.headerBorder};
     padding: 10px 0;
   `, `
-    <div style="width: 44px; text-align: center; font-size: 10px; font-weight: 800; color: ${tk.textMuted}; line-height: 14px;">#</div>
-    <div style="width: 52px; text-align: center; font-size: 10px; font-weight: 800; color: ${tk.textMuted}; line-height: 14px;">PHOTO</div>
-    <div style="flex: 1; padding-left: 14px; font-size: 10px; font-weight: 800; color: ${tk.textMuted}; letter-spacing: 1px; line-height: 14px;">PLAYER NAME</div>
-    <div style="width: 160px; text-align: center; font-size: 10px; font-weight: 800; color: ${tk.textMuted}; letter-spacing: 1px; line-height: 14px;">ROLE</div>
-    <div style="width: 54px; text-align: center; font-size: 10px; font-weight: 800; color: ${tk.textMuted}; line-height: 14px;">AGE</div>
+    <div style="width: 40px; text-align: center; font-size: 10px; font-weight: 800; color: ${tk.textMuted}; line-height: 14px;">#</div>
+    <div style="width: 56px; text-align: center; font-size: 10px; font-weight: 800; color: ${tk.accent}; letter-spacing: 0.5px; line-height: 14px;">SR NO</div>
+    <div style="width: 50px; text-align: center; font-size: 10px; font-weight: 800; color: ${tk.textMuted}; line-height: 14px;">PHOTO</div>
+    <div style="flex: 1; padding-left: 12px; font-size: 10px; font-weight: 800; color: ${tk.textMuted}; letter-spacing: 1px; line-height: 14px;">PLAYER NAME</div>
+    <div style="width: 152px; text-align: center; font-size: 10px; font-weight: 800; color: ${tk.textMuted}; letter-spacing: 1px; line-height: 14px;">ROLE</div>
+    <div style="width: 50px; text-align: center; font-size: 10px; font-weight: 800; color: ${tk.textMuted}; line-height: 14px;">AGE</div>
     ${priceColHtml}
   `);
 
@@ -718,17 +801,51 @@ function buildTeamPage(tk, team, players, tournamentName, includeBidPrice, logoB
 
     // Rank #
     row.appendChild(createEl('div', `
-      width: 44px;
+      width: 40px;
       text-align: center;
       font-size: ${fontSizeName}px;
       font-weight: 800;
-      color: ${tk.accent};
+      color: ${tk.textMuted};
       line-height: 16px;
-    `, `#${String(idx + 1).padStart(2, '0')}`));
+    `, `${String(idx + 1).padStart(2, '0')}`));
+
+    // Assigned Serial Number Cell
+    const srCell = createEl('div', `
+      width: 56px;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      box-sizing: border-box;
+    `);
+    const hasSerial = player.serial_number !== undefined && player.serial_number !== null && String(player.serial_number).trim() !== '';
+    const srBadgeH = Math.min(20, Math.max(14, rowH - 8));
+    if (hasSerial) {
+      const badge = createPillBadgeDataUrl({
+        text: `#${player.serial_number}`,
+        bg: tk.accentDim,
+        border: tk.headerBorder,
+        borderWidth: 1,
+        color: tk.accent,
+        fontSize: Math.max(8, fontSizeRole + 0.5),
+        height: srBadgeH,
+        padX: 7,
+      });
+      const srImg = document.createElement('img');
+      srImg.src = badge.dataUrl;
+      srImg.style.cssText = `width: ${badge.width}px; height: ${badge.height}px; display: block;`;
+      srCell.appendChild(srImg);
+    } else {
+      srCell.appendChild(createEl('span', `
+        font-size: ${fontSizeAge}px;
+        font-weight: 700;
+        color: ${tk.textMuted};
+      `, '—'));
+    }
+    row.appendChild(srCell);
 
     // Photo avatar
     const photoCell = createEl('div', `
-      width: 52px;
+      width: 50px;
       display: flex;
       justify-content: center;
       align-items: center;
@@ -762,57 +879,61 @@ function buildTeamPage(tk, team, players, tournamentName, includeBidPrice, logoB
     photoCell.appendChild(avatarBox);
     row.appendChild(photoCell);
 
-    // Player Name
+    // Player Name (auto-trimmed cleanly instead of CSS overflow-hidden clipping descenders)
+    const rawName = (player.name || 'Unnamed Player').trim();
+    const displayName = rawName.length > 30 ? `${rawName.slice(0, 29).trimEnd()}…` : rawName;
     const nameCell = createEl('div', `
       flex: 1;
-      padding-left: 14px;
+      padding-left: 12px;
       display: flex;
       align-items: center;
       box-sizing: border-box;
       min-width: 0;
     `);
     nameCell.appendChild(createEl('div', `
-      font-size: ${fontSizeName}px;
+      font-size: ${rawName.length > 22 ? Math.max(9.5, fontSizeName - 1) : fontSizeName}px;
       font-weight: 800;
       color: ${tk.textPrimary};
-      line-height: ${rowH < 35 ? '14px' : '18px'};
+      line-height: 1.35;
+      padding-bottom: 1px;
       white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    `, player.name || 'Unnamed Player'));
+      overflow: visible;
+    `, displayName));
     row.appendChild(nameCell);
 
-    // Role Badge (Guaranteed to stay strictly centered inside colored box)
+    // Role Badge (2x Canvas pill image ensures text stays centered on every browser)
     const roleCell = createEl('div', `
-      width: 160px;
-      text-align: center;
+      width: 152px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
       box-sizing: border-box;
     `);
-    const roleBadge = createEl('div', `
-      display: inline-block;
-      height: ${roleBadgeH}px;
-      line-height: ${roleBadgeH - 2}px;
-      padding: 0 ${roleBadgePad}px;
-      border-radius: ${Math.round(roleBadgeH / 2)}px;
-      background: ${roleMeta.bg};
-      border: 1px solid ${roleMeta.border};
-      color: ${roleMeta.text};
-      font-size: ${fontSizeRole}px;
-      font-weight: 800;
-      letter-spacing: 0.5px;
-      text-transform: uppercase;
-      text-align: center;
-      vertical-align: middle;
-      box-sizing: border-box;
-      white-space: nowrap;
-      font-family: ${FONT_STACK};
-    `, roleMeta.label);
-    roleCell.appendChild(roleBadge);
+    const roleBadgeData = createPillBadgeDataUrl({
+      text: roleMeta.label,
+      bg: roleMeta.bg,
+      border: roleMeta.border,
+      borderWidth: 1,
+      color: roleMeta.text,
+      fontSize: fontSizeRole,
+      height: roleBadgeH,
+      padX: roleBadgePad,
+      radius: Math.round(roleBadgeH / 2),
+      letterSpacing: 0.5,
+    });
+    const roleImg = document.createElement('img');
+    roleImg.src = roleBadgeData.dataUrl;
+    roleImg.style.cssText = `
+      width: ${roleBadgeData.width}px;
+      height: ${roleBadgeData.height}px;
+      display: block;
+    `;
+    roleCell.appendChild(roleImg);
     row.appendChild(roleCell);
 
     // Age Cell
     row.appendChild(createEl('div', `
-      width: 54px;
+      width: 50px;
       display: flex;
       align-items: center;
       justify-content: center;
@@ -826,7 +947,7 @@ function buildTeamPage(tk, team, players, tournamentName, includeBidPrice, logoB
     // Price Cell (optional)
     if (includeBidPrice) {
       row.appendChild(createEl('div', `
-        width: 120px;
+        width: 116px;
         display: flex;
         align-items: center;
         justify-content: flex-end;

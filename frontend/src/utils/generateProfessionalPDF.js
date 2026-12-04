@@ -1,5 +1,6 @@
 import { jsPDF } from 'jspdf';
 import html2canvas from 'html2canvas';
+import { createPillBadgeDataUrl } from './generateTeamPDF';
 
 // ---------------------------------------------------------------------------
 // Helpers & Typography (Standard A4 Portrait Ratio: 1 : 1.4142)
@@ -147,16 +148,22 @@ function buildProCoverPage(tournamentName, teamsWithPlayers, logoBase64) {
     topBrand.appendChild(logoText);
   }
 
-  const liveBadge = document.createElement('div');
-  liveBadge.style.cssText = `
-    display:inline-flex; align-items:center; gap:8px;
-    background:rgba(212,175,55,0.12); border:1px solid rgba(212,175,55,0.45);
-    border-radius:16px; padding:5px 18px;
-  `;
-  liveBadge.innerHTML = `
-    <span style="width:7px; height:7px; border-radius:50%; background:#D4AF37; display:inline-block;"></span>
-    <span style="font-size:11px; font-weight:800; color:#D4AF37; letter-spacing:2px;">OFFICIAL AUCTION SQUAD DOSSIER</span>
-  `;
+  const liveBadgeData = createPillBadgeDataUrl({
+    text: 'OFFICIAL AUCTION SQUAD DOSSIER',
+    bg: 'rgba(212,175,55,0.12)',
+    border: 'rgba(212,175,55,0.45)',
+    borderWidth: 1,
+    color: '#D4AF37',
+    fontSize: 11,
+    height: 28,
+    padX: 18,
+    radius: 14,
+    letterSpacing: 2,
+    dotColor: '#D4AF37',
+  });
+  const liveBadge = document.createElement('img');
+  liveBadge.src = liveBadgeData.dataUrl;
+  liveBadge.style.cssText = `width:${liveBadgeData.width}px; height:${liveBadgeData.height}px; display:block;`;
   topBrand.appendChild(liveBadge);
   wrap.appendChild(topBrand);
 
@@ -243,14 +250,24 @@ function buildProCoverPage(tournamentName, teamsWithPlayers, logoBase64) {
       padding:7px 12px; background:${idx % 2 === 0 ? 'rgba(212,175,55,0.04)' : 'transparent'};
       border-radius:8px;
     `;
+    const countBadgeData = createPillBadgeDataUrl({
+      text: `${count} Player${count !== 1 ? 's' : ''}`,
+      bg: 'rgba(212,175,55,0.14)',
+      border: 'rgba(212,175,55,0.3)',
+      borderWidth: 1,
+      color: '#D4AF37',
+      fontSize: 11,
+      height: 24,
+      padX: 11,
+      radius: 12,
+      letterSpacing: 0.2,
+    });
     row.innerHTML = `
       <div style="display:flex; align-items:center; gap:10px;">
         <span style="font-size:11px; font-weight:800; color:#D4AF37;">#${String(idx + 1).padStart(2, '0')}</span>
         <span style="font-size:13px; font-weight:700; color:#FFFFFF;">${tName}</span>
       </div>
-      <div style="background:rgba(212,175,55,0.14); border:1px solid rgba(212,175,55,0.3); border-radius:12px; padding:2px 10px; font-size:11px; font-weight:800; color:#D4AF37;">
-        ${count} Player${count !== 1 ? 's' : ''}
-      </div>
+      <img src="${countBadgeData.dataUrl}" style="width:${countBadgeData.width}px; height:${countBadgeData.height}px; display:block;" />
     `;
     teamList.appendChild(row);
   });
@@ -503,25 +520,54 @@ function buildProTeamPage(teamData, players, logoBase64, pageNum, totalPages) {
       photoBox.appendChild(initText);
     }
 
-    // Sold price tag: rigidly sized & vertically centered (text NEVER slips out at bottom)
-    if (player.sold_price) {
-      const priceTag = document.createElement('div');
-      priceTag.textContent = fmtINR(player.sold_price);
-      priceTag.style.cssText = `
-        position:absolute; top:8px; right:8px;
-        height:22px; line-height:20px;
-        padding:0 10px;
-        background:rgba(8,9,18,0.92);
-        border:1.5px solid #D4AF37;
-        border-radius:11px;
-        font-size:10px; font-weight:800; color:#FFE885;
-        letter-spacing:0.5px; font-family:${FONT_STACK};
-        box-sizing:border-box; text-align:center;
+    // Assigned Serial Number pill (top-left, crisp 2x Canvas image so text stays centered)
+    const hasSerial = player.serial_number !== undefined && player.serial_number !== null && String(player.serial_number).trim() !== '';
+    if (hasSerial) {
+      const isCompact = layout.cols >= 6;
+      const badge = createPillBadgeDataUrl({
+        text: `#${player.serial_number}`,
+        bg: 'rgba(15,17,34,0.92)',
+        border: 'rgba(212,175,55,0.85)',
+        borderWidth: 1.5,
+        color: '#FACC15',
+        fontSize: isCompact ? 8.5 : 10,
+        height: isCompact ? 18 : 22,
+        padX: isCompact ? 6 : 8,
+      });
+      const srImg = document.createElement('img');
+      srImg.src = badge.dataUrl;
+      srImg.style.cssText = `
+        position:absolute; top:${isCompact ? 5 : 8}px; left:${isCompact ? 5 : 8}px;
+        width:${badge.width}px; height:${badge.height}px;
         display:block; z-index:3;
-        box-shadow:0 3px 8px rgba(0,0,0,0.7);
-        white-space:nowrap;
+        filter:drop-shadow(0 3px 6px rgba(0,0,0,0.65));
       `;
-      photoBox.appendChild(priceTag);
+      photoBox.appendChild(srImg);
+    }
+
+    // Sold price tag (top-right, 2x Canvas pill image for dead-center vertical alignment)
+    if (player.sold_price) {
+      const isCompact = layout.cols >= 6;
+      const priceBadge = createPillBadgeDataUrl({
+        text: fmtINR(player.sold_price),
+        bg: 'rgba(8,9,18,0.92)',
+        border: '#D4AF37',
+        borderWidth: 1.5,
+        color: '#FFE885',
+        fontSize: isCompact ? 8.5 : 10,
+        height: isCompact ? 18 : 22,
+        padX: isCompact ? 7 : 10,
+        letterSpacing: 0.4,
+      });
+      const priceImg = document.createElement('img');
+      priceImg.src = priceBadge.dataUrl;
+      priceImg.style.cssText = `
+        position:absolute; top:${isCompact ? 5 : 8}px; right:${isCompact ? 5 : 8}px;
+        width:${priceBadge.width}px; height:${priceBadge.height}px;
+        display:block; z-index:3;
+        filter:drop-shadow(0 3px 6px rgba(0,0,0,0.65));
+      `;
+      photoBox.appendChild(priceImg);
     }
 
     card.appendChild(photoBox);
@@ -541,7 +587,7 @@ function buildProTeamPage(teamData, players, logoBase64, pageNum, totalPages) {
     // Name Box (Table layout for robust vertical centering)
     const nameTable = document.createElement('div');
     nameTable.style.cssText = `
-      display:table; width:100%; height:${layout.nameBoxH}px; min-height:${layout.nameBoxH}px;
+      display:table; width:100%; height:${layout.nameBoxH + 2}px; min-height:${layout.nameBoxH + 2}px;
       margin:0 0 6px 0; box-sizing:border-box;
     `;
 
@@ -558,7 +604,8 @@ function buildProTeamPage(teamData, players, logoBase64, pageNum, totalPages) {
       font-size:${isLongName ? `${layout.nameSize - 1}px` : `${layout.nameSize}px`};
       font-weight:800;
       letter-spacing:0.25px;
-      line-height:${layout.nameLineH}px;
+      line-height:${layout.nameLineH + 1}px;
+      padding-bottom:2px;
       display:block;
       text-align:center;
       word-break:break-word;
@@ -569,23 +616,28 @@ function buildProTeamPage(teamData, players, logoBase64, pageNum, totalPages) {
     nameTable.appendChild(nameCell);
     infoContainer.appendChild(nameTable);
 
-    // Dedicated Role Pill (Sufficient bottom margin guarantees zero overlap/slipping)
+    // Dedicated Role Pill (2x Canvas pill image guarantees text stays centered)
     const role = (player.role || 'PLAYER').toUpperCase();
     const rc = roleColor(role);
-
-    const rolePill = document.createElement('div');
-    rolePill.textContent = role;
-    rolePill.style.cssText = `
-      display:inline-block; height:${layout.roleH}px; line-height:${layout.roleH - 2}px;
-      padding:0 ${layout.cols >= 6 ? 6 : 10}px; border-radius:${Math.round(layout.roleH / 2)}px;
-      background:${rc.bg}; border:1px solid ${rc.border};
-      color:${rc.text}; font-size:${layout.roleSize}px; font-weight:800;
-      letter-spacing:0.5px; text-transform:uppercase;
-      font-family:${FONT_STACK}; text-align:center;
-      vertical-align:middle; box-sizing:border-box;
-      white-space:nowrap;
+    const roleBadgeData = createPillBadgeDataUrl({
+      text: role,
+      bg: rc.bg,
+      border: rc.border,
+      borderWidth: 1,
+      color: rc.text,
+      fontSize: layout.roleSize,
+      height: layout.roleH,
+      padX: layout.cols >= 6 ? 6 : 10,
+      radius: Math.round(layout.roleH / 2),
+      letterSpacing: 0.5,
+    });
+    const roleImg = document.createElement('img');
+    roleImg.src = roleBadgeData.dataUrl;
+    roleImg.style.cssText = `
+      width:${roleBadgeData.width}px; height:${roleBadgeData.height}px;
+      display:block; margin:0 auto;
     `;
-    infoContainer.appendChild(rolePill);
+    infoContainer.appendChild(roleImg);
     card.appendChild(infoContainer);
 
     grid.appendChild(card);
