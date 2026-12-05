@@ -30,9 +30,9 @@ export default function ThemeBlackGold({
       <div className="relative z-10 flex-1 flex flex-col lg:flex-row items-center lg:items-stretch min-h-0 w-full max-w-7xl lg:max-w-none mx-auto p-4 sm:p-6 lg:p-0 gap-6 lg:gap-0">
 
         {/* LEFT: ezAuction logo + Player Info (centered within left column) */}
-        <div className="w-full lg:w-[35%] flex flex-col justify-between items-center text-center py-2 lg:py-6 px-4 lg:px-8 shrink-0">
+        <div className="w-full lg:w-[35%] flex flex-col justify-between items-center text-center py-2 lg:py-4 xl:py-6 px-4 lg:px-8 shrink-0">
           {/* Logo */}
-          <img src="/ezauction.png" alt="ezAuction" className="h-9 sm:h-11 md:h-12 lg:h-14 object-contain self-center mb-2 lg:mb-3 drop-shadow-lg" />
+          <img src="/ezauction.png" alt="ezAuction" className="h-12 sm:h-14 md:h-16 lg:h-20 xl:h-24 object-contain self-center mb-2 lg:mb-3 drop-shadow-lg" />
 
           {/* Name — scaled nicely & centered */}
           <div className="flex-1 flex flex-col justify-center items-center gap-2 w-full">
@@ -99,7 +99,7 @@ export default function ThemeBlackGold({
               src={getImageUrl(currentPlayer.image)}
               alt={currentPlayer.name}
               onClick={() => setPreviewImage?.(getImageUrl(currentPlayer.image))}
-              className="relative z-10 cursor-pointer max-h-[36vh] sm:max-h-[44vh] lg:max-h-[92vh] w-auto max-w-full object-contain rounded-2xl md:rounded-3xl shadow-[0_12px_40px_rgba(0,0,0,0.8)] lg:shadow-[0_20px_60px_rgba(0,0,0,0.9)] border border-[#D4AF37]/30 transition-transform duration-200 hover:scale-[1.01]"
+              className={`relative z-10 cursor-pointer max-h-[36vh] sm:max-h-[44vh] ${(sponsorName || sponsorLogo) ? 'lg:max-h-[78vh]' : 'lg:max-h-[88vh]'} w-auto max-w-full object-contain rounded-2xl md:rounded-3xl shadow-[0_12px_40px_rgba(0,0,0,0.8)] lg:shadow-[0_20px_60px_rgba(0,0,0,0.9)] border border-[#D4AF37]/30 transition-transform duration-200 hover:scale-[1.01]`}
               onError={e => { e.target.onerror = null; e.target.style.display = 'none'; }}
             />
           ) : (
@@ -126,10 +126,10 @@ export default function ThemeBlackGold({
                 <div className="animate-team-bounce flex items-center gap-3 sm:gap-3.5 bg-gradient-to-r from-[#ECC867]/25 via-[#ECC867]/15 to-[#ECC867]/5 border-2 border-[#ECC867] px-3.5 py-2 sm:px-4 sm:py-2.5 rounded-xl lg:rounded-2xl w-full shadow-[0_0_25px_rgba(236,200,103,0.35)]">
                   {winningTeam?.logo ? (
                     <img src={getImageUrl(winningTeam.logo)} alt={highestBid.team_name}
-                      className="w-12 h-12 sm:w-14 sm:h-14 md:w-16 md:h-16 rounded-xl object-cover border-2 border-[#ECC867] shadow-xl shrink-0 bg-black/40"
+                      className="w-14 h-14 sm:w-16 sm:h-16 md:w-20 md:h-20 rounded-xl object-contain p-0.5 border-2 border-[#ECC867] shadow-xl shrink-0 bg-black/40"
                       onError={e => { e.target.style.display = 'none'; }} />
                   ) : (
-                    <div className="w-12 h-12 sm:w-14 sm:h-14 md:w-16 md:h-16 rounded-xl flex items-center justify-center font-black text-xl sm:text-2xl text-[#080808] bg-[#ECC867] shrink-0 shadow-lg">
+                    <div className="w-14 h-14 sm:w-16 sm:h-16 md:w-20 md:h-20 rounded-xl flex items-center justify-center font-black text-2xl sm:text-3xl text-[#080808] bg-[#ECC867] shrink-0 shadow-lg">
                       {(highestBid.team_name || 'T').charAt(0)}
                     </div>
                   )}
@@ -162,14 +162,14 @@ export default function ThemeBlackGold({
 
       {/* ── SPONSOR BAR (only if user has set sponsor) ── */}
       {(sponsorName || sponsorLogo) && (
-        <div className="relative z-20 shrink-0 h-14 sm:h-16 md:h-20 lg:h-24 w-full bg-[#050505] border-t-2 border-[#D4AF37]/50 grid grid-cols-3 items-center px-4 sm:px-6 lg:px-8">
+        <div className="relative z-20 shrink-0 h-16 sm:h-20 md:h-24 lg:h-28 w-full bg-[#050505] border-t-2 border-[#D4AF37]/50 grid grid-cols-[1fr_auto_1fr] items-center gap-3 sm:gap-5 px-4 sm:px-6 lg:px-8">
           <div className="flex items-center justify-center">
             {sponsorLabel?.trim() && (
               <span className="text-[#D4AF37]/80 text-xs sm:text-sm md:text-base font-black uppercase tracking-[0.25em] sm:tracking-[0.3em] text-center" style={{fontFamily:"'Noto Sans', 'Noto Sans Devanagari', sans-serif"}}>{sponsorLabel.trim()}</span>
             )}
           </div>
-          <div className="flex items-center justify-center gap-3 sm:gap-4 md:gap-5 min-w-0">
-            {sponsorLogo && <img src={sponsorLogo} alt={sponsorName || sponsorLabel || 'Sponsor'} className="max-h-9 sm:max-h-11 md:max-h-14 lg:max-h-16 object-contain shrink-0" />}
+          <div className="flex items-center justify-center gap-3 sm:gap-5 md:gap-6 min-w-0">
+            {sponsorLogo && <img src={sponsorLogo} alt={sponsorName || sponsorLabel || 'Sponsor'} className="max-h-12 sm:max-h-16 md:max-h-20 lg:max-h-24 w-auto object-contain shrink-0" />}
             {sponsorName && <span className="text-white font-black text-base sm:text-lg md:text-2xl lg:text-3xl leading-tight text-center whitespace-normal" style={{fontFamily:"'Noto Sans', 'Noto Sans Devanagari', sans-serif", letterSpacing:'0.03em'}}>{sponsorName}</span>}
           </div>
           <div />

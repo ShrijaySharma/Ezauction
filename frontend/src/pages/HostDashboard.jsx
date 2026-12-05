@@ -548,7 +548,7 @@ function HostDashboard({ user }) {
         let width = img.width;
         let height = img.height;
         
-        const MAX_HEIGHT = 200;
+        const MAX_HEIGHT = 400;
         if (height > MAX_HEIGHT) {
           width = Math.round(width * (MAX_HEIGHT / height));
           height = MAX_HEIGHT;
@@ -868,7 +868,7 @@ function HostDashboard({ user }) {
                       />
                     </label>
                   )}
-                  <p className="text-white/30 text-[10px]">Logo is stored locally on this device. Max width/height ~200px (auto-scaled).</p>
+                  <p className="text-white/30 text-[10px]">Logo is stored locally on this device. Max height ~400px (auto-scaled).</p>
                 </div>
 
                 <div className="flex gap-3 pt-4 border-t border-white/10">
