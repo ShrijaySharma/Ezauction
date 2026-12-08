@@ -12,7 +12,7 @@ function PublicLive() {
     const auctionId = routeAuctionId || getCurrentAuctionId();
 
     const [viewMode, setViewMode] = useState('live'); // 'live' or 'catalog'
-    
+
     // Live Auction State
     const [socket, setSocket] = useState(null);
     const [currentPlayer, setCurrentPlayer] = useState(null);
@@ -33,6 +33,7 @@ function PublicLive() {
     const sortMenuRef = useRef(null);
     const [loadingCatalog, setLoadingCatalog] = useState(true);
     const [previewImage, setPreviewImage] = useState(null);
+    const [selectedSquadTeamId, setSelectedSquadTeamId] = useState(null);
 
     useEffect(() => {
         const handleClickOutside = (event) => {
@@ -71,11 +72,11 @@ function PublicLive() {
 
         newSocket.on('connect', () => {
             console.log('[Public Portal] Connected to live feed');
-            newSocket.emit('request-info'); 
+            newSocket.emit('request-info');
         });
 
         newSocket.on('reconnect', () => {
-            newSocket.emit('request-info'); 
+            newSocket.emit('request-info');
         });
 
         newSocket.on('player-loaded', (data) => {
@@ -84,7 +85,7 @@ function PublicLive() {
             setCurrentBid(data.player ? data.player.base_price : 0);
             setLeadingTeam(null);
             setAuctionStatus(data.player ? 'LIVE' : 'STOPPED');
-            
+
             // Also update the local catalog if player loaded
             if (data.player) {
                 setPlayers(prev => prev.map(p => p.id === data.player.id ? { ...p, status: 'AVAILABLE' } : p));
@@ -122,7 +123,7 @@ function PublicLive() {
                 }
                 return prev;
             });
-            
+
             // Update the catalog in real-time
             setPlayers(prev => prev.map(p => {
                 if (p.id === data.playerId) {
@@ -173,7 +174,7 @@ function PublicLive() {
                 });
             } else {
                 // Bulk add (count only) — refetch full list
-                getPublicPlayers().then(list => { if (Array.isArray(list)) setPlayers(list); }).catch(() => {});
+                getPublicPlayers().then(list => { if (Array.isArray(list)) setPlayers(list); }).catch(() => { });
             }
         });
 
@@ -222,7 +223,7 @@ function PublicLive() {
                         if (cfg.uiToggles.showCategory !== undefined) setShowCategory(cfg.uiToggles.showCategory);
                         if (cfg.uiToggles.showSerialNo !== undefined) setShowSerialNo(cfg.uiToggles.showSerialNo);
                     }
-                }).catch(() => {});
+                }).catch(() => { });
 
                 // Preload player images (both thumbnail and full) into browser cache
                 // Throttled: load 5 images per batch, 150ms between batches.
@@ -262,6 +263,26 @@ function PublicLive() {
         if (num === null || num === undefined) return '0';
         return Number(num).toLocaleString('en-IN');
     };
+
+    const selectedSquadTeam = selectedSquadTeamId != null
+        ? teams.find(t => t.id === selectedSquadTeamId) || null
+        : null;
+    const selectedSquadPlayers = selectedSquadTeam
+        ? players.filter(p => p.sold_to_team === selectedSquadTeam.id)
+        : [];
+
+    useEffect(() => {
+        if (!selectedSquadTeamId) return;
+        const onKeyDown = (e) => {
+            if (e.key === 'Escape') setSelectedSquadTeamId(null);
+        };
+        document.body.style.overflow = 'hidden';
+        window.addEventListener('keydown', onKeyDown);
+        return () => {
+            document.body.style.overflow = '';
+            window.removeEventListener('keydown', onKeyDown);
+        };
+    }, [selectedSquadTeamId]);
 
     const roles = ['All', ...Array.from(new Set(players.map(p => p.role)))];
     const statuses = ['All', 'AVAILABLE', 'SOLD', 'UNSOLD'];
@@ -324,7 +345,7 @@ function PublicLive() {
                     </div>
                 </div>
                 <div className="w-full sm:w-auto grid grid-cols-3 sm:flex bg-gray-900 rounded-lg p-1 border border-gray-700 gap-1 sm:gap-0">
-                    <button 
+                    <button
                         onClick={() => setViewMode('live')}
                         className={`px-2 sm:px-4 py-2 rounded-md text-xs sm:text-sm font-semibold transition-all flex items-center justify-center ${viewMode === 'live' ? 'bg-red-600 text-white shadow-md' : 'text-gray-400 hover:text-white'}`}
                     >
@@ -333,13 +354,13 @@ function PublicLive() {
                             <span className="truncate">Live Auction</span>
                         </span>
                     </button>
-                    <button 
+                    <button
                         onClick={() => setViewMode('catalog')}
                         className={`px-2 sm:px-4 py-2 rounded-md text-xs sm:text-sm font-semibold transition-all truncate ${viewMode === 'catalog' ? 'bg-indigo-600 text-white shadow-md' : 'text-gray-400 hover:text-white'}`}
                     >
                         Player Catalog
                     </button>
-                    <button 
+                    <button
                         onClick={() => setViewMode('teams')}
                         className={`px-2 sm:px-4 py-2 rounded-md text-xs sm:text-sm font-semibold transition-all truncate ${viewMode === 'teams' ? 'bg-green-600 text-white shadow-md' : 'text-gray-400 hover:text-white'}`}
                     >
@@ -350,7 +371,7 @@ function PublicLive() {
 
             {/* Main Content Area */}
             <div className="flex-1 w-full relative flex flex-col">
-                
+
                 {/* 🔴 LIVE AUCTION VIEW */}
                 {viewMode === 'live' && (
                     <div className="flex-1 flex items-center justify-center p-3 sm:p-6 lg:p-10 bg-gradient-to-br from-gray-900 to-black">
@@ -380,7 +401,7 @@ function PublicLive() {
                                                 <span className="text-4xl sm:text-6xl font-black text-white px-5 py-1.5 sm:px-6 sm:py-2 border-4 border-white rounded-xl shadow-2xl tracking-widest bg-green-600">SOLD</span>
                                                 <div className="mt-3 sm:mt-4 flex items-center gap-2 sm:gap-3 bg-black/80 px-4 py-2 sm:px-6 sm:py-3 rounded-full border border-gray-700">
                                                     {currentPlayer.sold_to_team && getTeamLogo(currentPlayer.sold_to_team) && (
-                                                        <img src={getImageUrl(getTeamLogo(currentPlayer.sold_to_team))} className="h-6 w-6 sm:h-8 sm:w-8 object-contain rounded-full" alt="Team Logo"/>
+                                                        <img src={getImageUrl(getTeamLogo(currentPlayer.sold_to_team))} className="h-6 w-6 sm:h-8 sm:w-8 object-contain rounded-full" alt="Team Logo" />
                                                     )}
                                                     <span className="text-white font-bold text-base sm:text-xl">₹{formatIndianNumber(currentPlayer.sold_price)}</span>
                                                 </div>
@@ -402,7 +423,7 @@ function PublicLive() {
                                                 <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
                                                     <span className="px-2.5 sm:px-3 py-1 bg-blue-500/20 text-blue-400 text-[11px] sm:text-xs font-bold uppercase tracking-wider rounded-md border border-blue-500/30">{currentPlayer.role}</span>
                                                     {showCategory && currentPlayer.category && (
-                                                      <span className="px-2.5 sm:px-3 py-1 bg-purple-500/20 text-purple-300 text-[11px] sm:text-xs font-bold uppercase tracking-wider rounded-md border border-purple-500/30">{currentPlayer.category}</span>
+                                                        <span className="px-2.5 sm:px-3 py-1 bg-purple-500/20 text-purple-300 text-[11px] sm:text-xs font-bold uppercase tracking-wider rounded-md border border-purple-500/30">{currentPlayer.category}</span>
                                                     )}
                                                 </div>
                                                 <h1 className="text-2xl sm:text-4xl md:text-5xl lg:text-6xl font-black text-white mt-2.5 sm:mt-4 uppercase tracking-tight break-words">{currentPlayer.name}</h1>
@@ -414,17 +435,17 @@ function PublicLive() {
                                                 <div className="text-xs sm:text-base text-gray-400 font-medium mt-0.5 sm:mt-1 uppercase">{currentPlayer.country || 'N/A'}</div>
                                             </div>
                                         </div>
-                                        
+
                                         <div className="mt-4 sm:mt-8 flex flex-wrap items-center gap-6 sm:gap-8">
                                             <div>
                                                 <p className="text-gray-500 text-xs sm:text-sm uppercase tracking-wider mb-0.5 sm:mb-1">Base Price</p>
                                                 <p className="text-lg sm:text-2xl font-bold text-gray-300">₹{formatIndianNumber(currentPlayer.base_price)}</p>
                                             </div>
                                             {showAge && currentPlayer.age && (
-                                              <div>
-                                                  <p className="text-gray-500 text-xs sm:text-sm uppercase tracking-wider mb-0.5 sm:mb-1">Age</p>
-                                                  <p className="text-lg sm:text-2xl font-bold text-gray-300">{currentPlayer.age} Yrs</p>
-                                              </div>
+                                                <div>
+                                                    <p className="text-gray-500 text-xs sm:text-sm uppercase tracking-wider mb-0.5 sm:mb-1">Age</p>
+                                                    <p className="text-lg sm:text-2xl font-bold text-gray-300">{currentPlayer.age} Yrs</p>
+                                                </div>
                                             )}
                                         </div>
                                     </div>
@@ -468,8 +489,8 @@ function PublicLive() {
                             </div>
                             <div>
                                 <label className="block text-[11px] sm:text-xs font-semibold text-gray-400 uppercase tracking-wider mb-1.5 sm:mb-2">Role</label>
-                                <select 
-                                    value={filterRole} 
+                                <select
+                                    value={filterRole}
                                     onChange={e => setFilterRole(e.target.value)}
                                     className="w-full bg-gray-900 border border-gray-700 rounded-lg px-3 sm:px-4 py-2 sm:py-2.5 text-sm text-white focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 appearance-none"
                                 >
@@ -478,8 +499,8 @@ function PublicLive() {
                             </div>
                             <div>
                                 <label className="block text-[11px] sm:text-xs font-semibold text-gray-400 uppercase tracking-wider mb-1.5 sm:mb-2">Status</label>
-                                <select 
-                                    value={filterStatus} 
+                                <select
+                                    value={filterStatus}
                                     onChange={e => setFilterStatus(e.target.value)}
                                     className="w-full bg-gray-900 border border-gray-700 rounded-lg px-3 sm:px-4 py-2 sm:py-2.5 text-sm text-white focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 appearance-none"
                                 >
@@ -511,11 +532,10 @@ function PublicLive() {
                                         <button
                                             type="button"
                                             onClick={() => { setSortBy('number'); setShowSortMenu(false); }}
-                                            className={`w-full px-4 py-2.5 text-left text-sm flex items-center justify-between transition-colors ${
-                                                sortBy === 'number'
+                                            className={`w-full px-4 py-2.5 text-left text-sm flex items-center justify-between transition-colors ${sortBy === 'number'
                                                     ? 'bg-indigo-600/20 text-indigo-300 font-semibold border-l-2 border-indigo-500'
                                                     : 'text-gray-300 hover:bg-gray-800 hover:text-white'
-                                            }`}
+                                                }`}
                                         >
                                             <div className="flex flex-col">
                                                 <span>Sort by Number</span>
@@ -528,11 +548,10 @@ function PublicLive() {
                                         <button
                                             type="button"
                                             onClick={() => { setSortBy('name'); setShowSortMenu(false); }}
-                                            className={`w-full px-4 py-2.5 text-left text-sm flex items-center justify-between transition-colors ${
-                                                sortBy === 'name'
+                                            className={`w-full px-4 py-2.5 text-left text-sm flex items-center justify-between transition-colors ${sortBy === 'name'
                                                     ? 'bg-indigo-600/20 text-indigo-300 font-semibold border-l-2 border-indigo-500'
                                                     : 'text-gray-300 hover:bg-gray-800 hover:text-white'
-                                            }`}
+                                                }`}
                                         >
                                             <div className="flex flex-col">
                                                 <span>Sort by Name</span>
@@ -564,12 +583,12 @@ function PublicLive() {
                                         <div key={player.id} className="bg-gray-800 rounded-xl overflow-hidden border border-gray-700 hover:border-gray-500 transition-all hover:shadow-xl hover:-translate-y-1 group flex flex-col">
                                             {/* Image Header */}
                                             <div className="h-36 sm:h-52 md:h-56 bg-gray-900 relative p-1.5 sm:p-2 flex items-end justify-center overflow-hidden">
-                                                <img 
-                                                    src={getImageUrl(player.thumb_url || player.image)} 
+                                                <img
+                                                    src={getImageUrl(player.thumb_url || player.image)}
                                                     alt={player.name}
                                                     className="w-full h-full object-contain object-bottom opacity-95 group-hover:opacity-100 transition-opacity cursor-pointer"
                                                     onClick={() => setPreviewImage(getImageUrl(player.image || player.thumb_url))}
-                                                    onError={(e) => { e.target.src='/default_player.png'; }}
+                                                    onError={(e) => { e.target.src = '/default_player.png'; }}
                                                 />
                                                 <div className="absolute top-1.5 right-1.5 sm:top-2 sm:right-2">
                                                     {player.status === 'AVAILABLE' && <span className="px-1.5 sm:px-2 py-0.5 sm:py-1 bg-gray-800/85 text-gray-300 text-[10px] sm:text-xs font-bold rounded shadow backdrop-blur uppercase">Available</span>}
@@ -577,7 +596,7 @@ function PublicLive() {
                                                     {player.status === 'UNSOLD' && <span className="px-1.5 sm:px-2 py-0.5 sm:py-1 bg-red-500 text-white text-[10px] sm:text-xs font-bold rounded shadow uppercase">Unsold</span>}
                                                 </div>
                                             </div>
-                                            
+
                                             {/* Content */}
                                             <div className="p-2.5 sm:p-4 flex-1 flex flex-col">
                                                 <div className="flex justify-between items-start gap-1 mb-1 sm:mb-2">
@@ -585,18 +604,18 @@ function PublicLive() {
                                                     {player.serial_number && <span className="text-[10px] sm:text-xs text-gray-500 font-mono shrink-0">#{player.serial_number}</span>}
                                                 </div>
                                                 <p className="text-[10px] sm:text-xs text-indigo-400 uppercase font-semibold mb-2 sm:mb-3 truncate">{player.role}</p>
-                                                
+
                                                 <div className="space-y-1 sm:space-y-1.5 mt-auto pt-1">
                                                     <div className="flex justify-between text-xs sm:text-sm">
                                                         <span className="text-gray-500">Base</span>
                                                         <span className="text-gray-300 font-mono">₹{formatIndianNumber(player.base_price)}</span>
                                                     </div>
-                                                    
+
                                                     {player.status === 'SOLD' && (
                                                         <div className="flex justify-between text-xs sm:text-sm items-center pt-1.5 sm:pt-2 border-t border-gray-700 mt-1.5 sm:mt-2 gap-1">
                                                             <div className="flex items-center gap-1 min-w-0">
                                                                 {getTeamLogo(player.sold_to_team) && (
-                                                                    <img src={getImageUrl(getTeamLogo(player.sold_to_team))} className="w-3.5 h-3.5 sm:w-4 sm:h-4 rounded-full shrink-0"/>
+                                                                    <img src={getImageUrl(getTeamLogo(player.sold_to_team))} className="w-3.5 h-3.5 sm:w-4 sm:h-4 rounded-full shrink-0" />
                                                                 )}
                                                                 <span className="text-gray-400 text-[10px] sm:text-xs truncate" title={getTeamName(player.sold_to_team)}>{getTeamName(player.sold_to_team)}</span>
                                                             </div>
@@ -635,17 +654,17 @@ function PublicLive() {
                                 {teams.map(team => {
                                     const teamPlayers = players.filter(p => p.sold_to_team === team.id);
                                     const totalSpent = teamPlayers.reduce((sum, p) => sum + (p.sold_price || 0), 0);
-                                    
+
                                     return (
                                         <div key={team.id} className="bg-gradient-to-b from-gray-800 to-gray-800/95 rounded-2xl overflow-hidden border border-gray-700/80 hover:border-green-500/50 transition-all hover:shadow-[0_0_30px_rgba(34,197,94,0.15)] group relative flex flex-col">
                                             {/* Header Background Accent */}
                                             <div className="absolute top-0 left-0 right-0 h-20 sm:h-24 bg-gradient-to-br from-emerald-900/45 via-gray-900/90 to-gray-900 border-b border-gray-700/50"></div>
-                                            
+
                                             <div className="p-4 sm:p-6 relative z-10 flex-1 flex flex-col">
                                                 <div className="flex items-center gap-3.5 sm:gap-4">
                                                     <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-white border-2 sm:border-4 border-gray-700 shadow-xl overflow-hidden shrink-0 group-hover:border-green-500 transition-colors p-1">
-                                                        <img 
-                                                            src={getImageUrl(team.logo)} 
+                                                        <img
+                                                            src={getImageUrl(team.logo)}
                                                             alt={team.name}
                                                             className="w-full h-full object-contain"
                                                             onError={(e) => { e.target.src = '/default_player.png'; }}
@@ -666,7 +685,7 @@ function PublicLive() {
                                                             ₹{formatIndianNumber(team.budget)}
                                                         </div>
                                                     </div>
-                                                    
+
                                                     <div className="grid grid-cols-2 gap-3 sm:gap-4">
                                                         <div className="bg-gray-900/60 rounded-xl p-3 sm:p-4 border border-gray-700/60 group-hover:bg-gray-900 transition-colors">
                                                             <span className="block text-gray-500 text-[11px] sm:text-xs uppercase tracking-wider font-semibold mb-1">Players</span>
@@ -677,10 +696,20 @@ function PublicLive() {
                                                             <span className="text-base sm:text-lg font-mono font-bold text-rose-400">₹{formatIndianNumber(totalSpent)}</span>
                                                         </div>
                                                     </div>
-                                                    
+
                                                     {teamPlayers.length > 0 && (
                                                         <div className="pt-3 border-t border-gray-700/50">
-                                                            <span className="block text-[10px] text-gray-500 uppercase tracking-wider font-semibold mb-1.5">Squad Picks</span>
+                                                            <div className="flex items-center justify-between mb-1.5">
+                                                                <span className="text-[10px] text-gray-500 uppercase tracking-wider font-semibold">Squad Picks</span>
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => setSelectedSquadTeamId(team.id)}
+                                                                    className="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 transition-colors flex items-center gap-1"
+                                                                >
+                                                                    <span>View Squad ({teamPlayers.length})</span>
+                                                                    <span>↗</span>
+                                                                </button>
+                                                            </div>
                                                             <div className="flex flex-wrap gap-1.5">
                                                                 {teamPlayers.slice(0, 5).map(tp => (
                                                                     <span key={tp.id} className="text-[11px] text-gray-300 bg-gray-900/80 border border-gray-700/60 px-2 py-0.5 rounded-md truncate max-w-[140px]" title={tp.name}>
@@ -688,7 +717,13 @@ function PublicLive() {
                                                                     </span>
                                                                 ))}
                                                                 {teamPlayers.length > 5 && (
-                                                                    <span className="text-[11px] text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded-md font-semibold">+{teamPlayers.length - 5} more</span>
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => setSelectedSquadTeamId(team.id)}
+                                                                        className="text-[11px] text-emerald-400 hover:text-emerald-300 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 px-2 py-0.5 rounded-md font-semibold transition-colors cursor-pointer"
+                                                                    >
+                                                                        +{teamPlayers.length - 5} more
+                                                                    </button>
                                                                 )}
                                                             </div>
                                                         </div>
@@ -703,6 +738,95 @@ function PublicLive() {
                     </div>
                 )}
             </div>
+
+            {/* Team Squad Players Pop-up Modal (Header keeps only team logo & name) */}
+            {selectedSquadTeam && (
+                <div
+                    className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/80 backdrop-blur-sm"
+                    onClick={() => setSelectedSquadTeamId(null)}
+                >
+                    <div
+                        className="relative w-full max-w-3xl max-h-[88vh] flex flex-col bg-gray-900 border border-gray-700/80 rounded-2xl shadow-2xl overflow-hidden"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        {/* Header: Team Logo + Team Name only */}
+                        <div className="flex items-center justify-between gap-3 px-4 py-3.5 sm:px-6 sm:py-4 bg-gray-800/90 border-b border-gray-700/80 shrink-0">
+                            <div className="flex items-center gap-3 sm:gap-3.5 min-w-0">
+                                <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-white border-2 border-emerald-500/60 p-1 overflow-hidden shrink-0 shadow-md">
+                                    <img
+                                        src={getImageUrl(selectedSquadTeam.logo)}
+                                        alt={selectedSquadTeam.name}
+                                        className="w-full h-full object-contain"
+                                        onError={(e) => { e.target.src = '/default_player.png'; }}
+                                    />
+                                </div>
+                                <h3 className="text-lg sm:text-xl font-bold text-white truncate">
+                                    {selectedSquadTeam.name}
+                                </h3>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => setSelectedSquadTeamId(null)}
+                                className="w-9 h-9 rounded-lg bg-gray-700/70 hover:bg-gray-700 text-gray-300 hover:text-white flex items-center justify-center text-base font-bold transition-colors shrink-0"
+                                aria-label="Close"
+                            >
+                                ✕
+                            </button>
+                        </div>
+
+                        {/* Bought Players Grid */}
+                        <div className="p-4 sm:p-6 overflow-y-auto flex-1">
+                            {selectedSquadPlayers.length === 0 ? (
+                                <p className="text-center text-gray-400 py-10 text-sm">No players bought yet.</p>
+                            ) : (
+                                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 sm:gap-4">
+                                    {selectedSquadPlayers.map((p) => {
+                                        const imgSrc = getImageUrl(p.thumb_url || p.image);
+                                        return (
+                                            <div
+                                                key={p.id}
+                                                className="bg-gray-800/90 border border-gray-700/70 rounded-xl overflow-hidden flex flex-col hover:border-emerald-500/40 transition-colors"
+                                            >
+                                                <div
+                                                    className="relative h-32 sm:h-36 bg-gray-950 flex items-center justify-center overflow-hidden cursor-pointer p-1.5"
+                                                    onClick={() => setPreviewImage(getImageUrl(p.image || p.thumb_url))}
+                                                >
+                                                    <img
+                                                        src={imgSrc}
+                                                        alt={p.name}
+                                                        className="max-h-full max-w-full object-contain"
+                                                        onError={(e) => { e.target.src = '/default_player.png'; }}
+                                                    />
+                                                    {showSerialNo && p.serial_number != null && String(p.serial_number).trim() !== '' && (
+                                                        <span className="absolute top-1.5 left-1.5 bg-gray-900/90 border border-amber-400/50 text-amber-300 text-[10px] font-bold px-1.5 py-0.5 rounded">
+                                                            #{p.serial_number}
+                                                        </span>
+                                                    )}
+                                                </div>
+                                                <div className="p-2.5 sm:p-3 flex flex-col gap-1 flex-1 justify-between">
+                                                    <div>
+                                                        <h4 className="text-xs sm:text-sm font-bold text-white leading-snug break-words">
+                                                            {p.name}
+                                                        </h4>
+                                                        <p className="text-[10px] sm:text-xs text-gray-400 uppercase tracking-wide mt-0.5 truncate">
+                                                            {p.role || 'Player'}
+                                                        </p>
+                                                    </div>
+                                                    <div className="pt-1.5 mt-1 border-t border-gray-700/50 flex items-center justify-between">
+                                                        <span className="text-[11px] sm:text-xs font-mono font-bold text-emerald-400">
+                                                            {p.is_owner_pick ? 'OWNER' : `₹${formatIndianNumber(p.sold_price)}`}
+                                                        </span>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                </div>
+            )}
 
             {/* Image Preview Modal */}
             {previewImage && (
