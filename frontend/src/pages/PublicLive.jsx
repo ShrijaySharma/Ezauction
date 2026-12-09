@@ -225,18 +225,17 @@ function PublicLive() {
                     }
                 }).catch(() => { });
 
-                // Preload player images (both thumbnail and full) into browser cache
-                // Throttled: load 5 images per batch, 150ms between batches.
-                // This prevents 100-300 simultaneous proxy requests flooding the
-                // Render backend and causing other API calls to time out.
-                // (HostDashboard preloading is intentionally unthrottled for instant display.)
+                // Preload player thumbnails (falling back to main image if no thumbnail)
+                // into browser cache cleanly in throttled batches.
+                // Full-res images load naturally only for the active stage player or zoom click,
+                // saving ~70-85% outbound Render bandwidth per spectator.
                 if (Array.isArray(playersData)) {
                     const BATCH_SIZE = 5;
                     const BATCH_DELAY_MS = 150;
                     const urls = [];
                     playersData.forEach(p => {
-                        if (p.thumb_url) urls.push(getImageUrl(p.thumb_url));
-                        if (p.image) urls.push(getImageUrl(p.image));
+                        const catalogImg = p.thumb_url || p.image;
+                        if (catalogImg) urls.push(getImageUrl(catalogImg));
                     });
                     for (let i = 0; i < urls.length; i += BATCH_SIZE) {
                         const batch = urls.slice(i, i + BATCH_SIZE);

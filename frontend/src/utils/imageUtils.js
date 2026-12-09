@@ -14,8 +14,14 @@ export const getImageUrl = (imagePath) => {
 
   // Check if it's already a full URL (http/https)
   if (path.startsWith('http://') || path.startsWith('https://')) {
-    // Check for Supabase URL (Intercept with Backend Proxy to bypass ISP Jio blocks)
+    // Check for Supabase URL (Intercept with Backend Proxy or optional Cloudflare Worker CDN to bypass ISP Jio blocks)
     if (path.includes('supabase.co')) {
+      const customImageProxy = import.meta.env.VITE_IMAGE_PROXY_URL?.trim();
+      if (customImageProxy) {
+        const cleanBase = customImageProxy.replace(/\/+$/, '');
+        const sep = cleanBase.includes('?') ? '&' : '?';
+        return `${cleanBase}${sep}url=${encodeURIComponent(path)}`;
+      }
       // In production, route images straight to Render backend instead of Vercel's /api rewrite
       // proxy so image traffic never competes with critical auction API calls.
       const proxyBase = import.meta.env.VITE_API_URL
