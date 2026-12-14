@@ -153,13 +153,15 @@ function AdminDashboard({ user }) {
     const sorted = [...teams].sort((a, b) =>
       (a.name || '').trim().localeCompare((b.name || '').trim(), undefined, { sensitivity: 'base' })
     );
+    // Reserve 'U' for Unsold shortcut and '0' excluded
+    const teamLetters = 'ABCDEFGHIJKLMNOPQRSTVWXYZ';
     return sorted.map((team, idx) => {
       let shortcutKey = null;
       if (idx < 9) {
         shortcutKey = String(idx + 1); // 1-9
       } else {
         const letterIdx = idx - 9;
-        if (letterIdx < 26) shortcutKey = String.fromCharCode(65 + letterIdx); // A-Z (skipping 0)
+        if (letterIdx < teamLetters.length) shortcutKey = teamLetters[letterIdx];
       }
       return { team, shortcutKey };
     });
@@ -1311,11 +1313,14 @@ function AdminDashboard({ user }) {
     currentPlayer,
     highestBid,
     auctionState,
+    isMarkingPlayer,
     customBidIncrement,
     customBidIncrement2,
     sortedTeamsWithShortcuts,
     getTeamBidEligibility,
     handleAdminPlaceBid,
+    handleMarkPlayer,
+    handleUndoBid,
   };
 
   useEffect(() => {
@@ -1346,8 +1351,32 @@ function AdminDashboard({ user }) {
         return;
       }
 
+      if (e.key === 'Enter' || e.code === 'Enter' || e.code === 'NumpadEnter') {
+        e.preventDefault();
+        if (!ctx.currentPlayer || ctx.isMarkingPlayer) return;
+        if (!ctx.highestBid) {
+          if (!confirm('No bid has been placed yet. Are you sure you want to mark as SOLD?')) return;
+        }
+        ctx.handleMarkPlayer('SOLD');
+        return;
+      }
+
+      if (e.key === 'Backspace' || e.code === 'Backspace') {
+        e.preventDefault();
+        if (!ctx.currentPlayer || !ctx.highestBid) return;
+        ctx.handleUndoBid();
+        return;
+      }
+
       const key = resolvePressedKey(e);
       if (!key) return;
+
+      if (key === 'U') {
+        e.preventDefault();
+        if (!ctx.currentPlayer || ctx.isMarkingPlayer) return;
+        ctx.handleMarkPlayer('UNSOLD');
+        return;
+      }
 
       const match = ctx.sortedTeamsWithShortcuts.find(item => item.shortcutKey === key);
       if (!match) return;
@@ -3583,7 +3612,7 @@ function AdminDashboard({ user }) {
                   ? 'bg-emerald-600 hover:bg-emerald-500 text-white border-emerald-400 shadow-lg shadow-emerald-900/40'
                   : 'bg-gray-700 hover:bg-gray-600 text-gray-300 border-gray-600'
                   }`}
-                title="Toggle alphabetical keyboard shortcuts (1-9, A-Z)"
+                title="Toggle keyboard shortcuts (1-9/A-Z bid, Enter=Sold, Backspace=Undo, U=Unsold)"
               >
                 ⌨️ Keys: {keyboardShortcutsEnabled ? 'ON' : 'OFF'}
               </button>
@@ -3599,7 +3628,7 @@ function AdminDashboard({ user }) {
 
           {keyboardShortcutsEnabled && (
             <div className="bg-emerald-950/70 border-b border-emerald-500/40 px-4 py-1.5 text-center text-[11px] sm:text-xs font-semibold text-emerald-200 shrink-0">
-              ⌨️ Keyboard Bidding ON — Tap <span className="font-mono font-black text-white">[1–9 / A–Z]</span> for Base (1st bid) or <span className="font-mono font-black text-white">+B1</span> · Hold <span className="font-mono font-black text-white">Shift + Key</span> for <span className="font-mono font-black text-white">+B2</span>
+              ⌨️ Keyboard Bidding ON — <span className="font-mono font-black text-white">[1–9 / A–Z]</span> Base / <span className="font-mono font-black text-white">+B1</span> · <span className="font-mono font-black text-white">Shift + Key</span> <span className="font-mono font-black text-white">+B2</span> · <span className="font-mono font-black text-white">Enter</span> Sold · <span className="font-mono font-black text-white">Backspace</span> Undo Bid · <span className="font-mono font-black text-white">U</span> Unsold
             </div>
           )}
 
