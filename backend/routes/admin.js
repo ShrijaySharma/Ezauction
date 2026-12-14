@@ -14,6 +14,12 @@ import multer from 'multer';
 import SQLite3 from 'sqlite3';
 import * as XLSX from 'xlsx';
 import { refreshAuctionState, getAuctionState, hasAuctionState, getTradingWindowState, setTradingWindowState, addTradeToWindow, resetTradingWindowState, getAdminAnonymousBid, setAdminAnonymousBid, clearAdminAnonymousBid, popVirtualBid, getVirtualHighestBid, clearVirtualBids, setCachedCurrentPlayer, getCachedCurrentPlayer, clearCachedCurrentPlayer, setCachedTeamBudget, getCachedTeam, updateCachedTeamBudget, clearTeamBudgetCache, evictTeamFromCache, getPendingCacheVersion, setPendingPlayersCacheIfVersion, getPendingPlayersCache, removePlayerFromPendingCache, updatePlayerInPendingCache, clearPendingPlayersCache } from '../auctionState.js';
+import {
+  listAuctionRequestsWithDuplicates,
+  acceptPlayerRequest,
+  acceptAllPendingRequests,
+  rejectPlayerRequest,
+} from '../utils/registrationHelpers.js';
 
 const router = express.Router({ mergeParams: true });
 
@@ -3485,6 +3491,66 @@ router.get('/top-sold-players', async (req, res) => {
 });
 // ─────────────────────────────────────────────────────────────────────────────
 // ─────────────────────────────────────────────────────────────────────────────
+
+// ── Player Registration Requests Management ──────────────────────────────────
+
+router.get('/requests', async (req, res) => {
+  try {
+    const auctionId = getAuctionId(req);
+    const data = await listAuctionRequestsWithDuplicates(auctionId);
+    res.json(data);
+  } catch (err) {
+    console.error('Error fetching admin player requests:', err);
+    res.status(500).json({ error: err.message || 'Server error' });
+  }
+});
+
+router.post('/requests/accept-all', async (req, res) => {
+  try {
+    const auctionId = getAuctionId(req);
+    const result = await acceptAllPendingRequests({
+      auctionId,
+      io: getAuctionIo(req),
+    });
+    res.json({ success: true, ...result });
+  } catch (err) {
+    console.error('Error accepting all requests:', err);
+    res.status(err.status || 500).json({ error: err.message || 'Server error' });
+  }
+});
+
+router.post('/requests/:requestId/accept', async (req, res) => {
+  try {
+    const auctionId = getAuctionId(req);
+    const requestId = parseInt(req.params.requestId, 10);
+    const result = await acceptPlayerRequest({
+      auctionId,
+      requestId,
+      overrides: req.body || {},
+      io: getAuctionIo(req),
+    });
+    res.json({ success: true, ...result });
+  } catch (err) {
+    console.error('Error accepting player request:', err);
+    res.status(err.status || 500).json({ error: err.message || 'Server error' });
+  }
+});
+
+router.post('/requests/:requestId/reject', async (req, res) => {
+  try {
+    const auctionId = getAuctionId(req);
+    const requestId = parseInt(req.params.requestId, 10);
+    const updated = await rejectPlayerRequest({
+      auctionId,
+      requestId,
+      io: getAuctionIo(req),
+    });
+    res.json({ success: true, request: updated });
+  } catch (err) {
+    console.error('Error rejecting player request:', err);
+    res.status(err.status || 500).json({ error: err.message || 'Server error' });
+  }
+});
 
 export default router;
 

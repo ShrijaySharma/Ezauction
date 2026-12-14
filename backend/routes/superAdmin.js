@@ -1,10 +1,44 @@
 import express from 'express';
 import bcrypt from 'bcrypt';
+import multer from 'multer';
 import { supabase } from '../supabaseClient.js';
 import { requireSuperAdmin } from '../middleware/auth.js';
 import { refreshAuctionState, clearAdminAnonymousBid, resetTradingWindowState, clearCachedCurrentPlayer, clearTeamBudgetCache, clearPendingPlayersCache } from '../auctionState.js';
+import {
+  getDefaultFormConfig,
+  sanitizeQuestions,
+  processFormLogoToWebp,
+  removeStorageUrls,
+  listAuctionRequestsWithDuplicates,
+  acceptPlayerRequest,
+  acceptAllPendingRequests,
+  rejectPlayerRequest,
+  purgeFormFields,
+  cleanupAuctionRequestsOnReset,
+} from '../utils/registrationHelpers.js';
 
 const router = express.Router();
+
+const LOGO_EXT_REGEX = /\.(jpe?g|png|webp|heic|heif|avif|bmp|gif|tiff?)$/i;
+const logoUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 25 * 1024 * 1024 },
+  fileFilter: (req, file, cb) => {
+    if ((file.mimetype && file.mimetype.startsWith('image/')) || LOGO_EXT_REGEX.test(file.originalname || '')) {
+      cb(null, true);
+    } else {
+      cb(new Error('Only image files are supported'), false);
+    }
+  },
+});
+
+function getSuperAdminAuctionIo(req, auctionId) {
+  const baseIo = req.app.locals.io;
+  if (!baseIo) return null;
+  return {
+    emit: (event, ...args) => baseIo.of(`/auction/${auctionId}`).emit(event, ...args),
+  };
+}
 
 // Helper: generate a random alphanumeric password
 function generatePassword(len = 10) {
@@ -199,6 +233,7 @@ router.post('/auctions/:auctionId/reset', async (req, res) => {
     // 4. Delete players and teams
     await supabase.from('players').delete().eq('auction_id', auctionId);
     await supabase.from('teams').delete().eq('auction_id', auctionId);
+    await cleanupAuctionRequestsOnReset(auctionId, { includeForm: false });
 
     clearAdminAnonymousBid(auctionId);
     resetTradingWindowState(auctionId);
@@ -256,7 +291,8 @@ router.delete('/auctions/:auctionId', async (req, res) => {
     await supabase.from('bids').delete().eq('auction_id', auctionId);
     await supabase.from('trades').delete().eq('auction_id', auctionId);
     await supabase.from('users').delete().eq('auction_id', auctionId);
-    // 4. Delete players and teams
+    // 4. Delete players and teams and registration forms/requests + storage files
+    await cleanupAuctionRequestsOnReset(auctionId, { includeForm: true });
     await supabase.from('players').delete().eq('auction_id', auctionId);
     await supabase.from('teams').delete().eq('auction_id', auctionId);
 
@@ -271,6 +307,194 @@ router.delete('/auctions/:auctionId', async (req, res) => {
   } catch (err) {
     console.error('Delete auction error:', err);
     res.status(500).json({ error: 'Server error: ' + err.message });
+  }
+});
+
+// ── Auction-Specific Registration Form Builder & Requests (Super Admin) ───────
+
+router.get('/auctions/:auctionId/form', async (req, res) => {
+  const auctionId = req.params.auctionId;
+  try {
+    const { data: auction } = await supabase.from('auctions').select('id, name, status').eq('id', auctionId).maybeSingle();
+    if (!auction) return res.status(404).json({ error: 'Auction not found' });
+
+    const [{ data: existingForm, error: formErr }, { count: pendingCount }, { data: allReqs }] = await Promise.all([
+      supabase.from('registration_forms').select('*').eq('auction_id', auctionId).maybeSingle(),
+      supabase.from('player_requests').select('id', { count: 'exact', head: true }).eq('auction_id', auctionId).eq('status', 'PENDING'),
+      supabase.from('player_requests').select('answers, extra_files').eq('auction_id', auctionId),
+    ]);
+
+    if (formErr) throw formErr;
+
+    const form = existingForm || (await getDefaultFormConfig(auctionId));
+    const storedFieldStats = {};
+    (allReqs || []).forEach(r => {
+      const answers = r.answers && typeof r.answers === 'object' ? r.answers : {};
+      Object.entries(answers).forEach(([fid, entry]) => {
+        if (!storedFieldStats[fid]) {
+          storedFieldStats[fid] = {
+            id: fid,
+            label: entry?.label || fid,
+            type: entry?.type || 'short_text',
+            mapTo: entry?.mapTo || 'none',
+            responseCount: 0,
+            fileCount: 0,
+          };
+        }
+        if (entry?.value !== undefined && entry?.value !== null && entry?.value !== '') {
+          storedFieldStats[fid].responseCount += 1;
+          if (entry?.type === 'file_upload') storedFieldStats[fid].fileCount += 1;
+        }
+      });
+    });
+
+    res.json({
+      auction,
+      form,
+      isSaved: Boolean(existingForm),
+      pendingCount: pendingCount || 0,
+      storedFields: Object.values(storedFieldStats),
+    });
+  } catch (err) {
+    console.error('Error getting Super Admin auction form:', err);
+    res.status(500).json({ error: err.message || 'Server error' });
+  }
+});
+
+router.put('/auctions/:auctionId/form', logoUpload.single('logo'), async (req, res) => {
+  const auctionId = req.params.auctionId;
+  try {
+    const { data: auction } = await supabase.from('auctions').select('id, name').eq('id', auctionId).maybeSingle();
+    if (!auction) return res.status(404).json({ error: 'Auction not found' });
+
+    const { data: existingForm } = await supabase
+      .from('registration_forms')
+      .select('id, logo_url')
+      .eq('auction_id', auctionId)
+      .maybeSingle();
+
+    let questions = [];
+    try {
+      questions = typeof req.body?.questions === 'string'
+        ? JSON.parse(req.body.questions)
+        : (req.body?.questions || []);
+    } catch {
+      return res.status(400).json({ error: 'Invalid questions payload' });
+    }
+
+    const sanitizedQuestions = sanitizeQuestions(questions);
+    const title = String(req.body?.title || auction.name || auctionId).trim();
+    const description = req.body?.description !== undefined ? String(req.body.description).trim() : '';
+    const isOpen = req.body?.is_open === undefined ? true : String(req.body.is_open) === 'true' || req.body.is_open === true;
+    const defaultBasePrice = Number(req.body?.default_base_price ?? 1000);
+    const defaultCategory = String(req.body?.default_category || 'A').trim() || 'A';
+
+    let logoUrl = existingForm?.logo_url || null;
+    if (req.body?.removeLogo === 'true' || req.body?.removeLogo === true) {
+      if (logoUrl) await removeStorageUrls([logoUrl]);
+      logoUrl = null;
+    } else if (req.file) {
+      const uploadedLogoUrl = await processFormLogoToWebp(req.file.buffer, auctionId);
+      if (logoUrl && logoUrl !== uploadedLogoUrl) {
+        await removeStorageUrls([logoUrl]);
+      }
+      logoUrl = uploadedLogoUrl;
+    }
+
+    const payload = {
+      auction_id: auctionId,
+      title,
+      description,
+      logo_url: logoUrl,
+      is_open: isOpen,
+      default_base_price: Number.isFinite(defaultBasePrice) && defaultBasePrice >= 0 ? defaultBasePrice : 1000,
+      default_category: defaultCategory,
+      questions: sanitizedQuestions,
+      updated_at: new Date().toISOString(),
+    };
+
+    const { data: saved, error: saveErr } = await supabase
+      .from('registration_forms')
+      .upsert(payload, { onConflict: 'auction_id' })
+      .select()
+      .single();
+
+    if (saveErr) throw saveErr;
+    res.json({ success: true, form: saved });
+  } catch (err) {
+    console.error('Error saving registration form:', err);
+    res.status(500).json({ error: err.message || 'Failed to save form' });
+  }
+});
+
+router.delete('/auctions/:auctionId/form/fields', async (req, res) => {
+  const auctionId = req.params.auctionId;
+  try {
+    const fieldIds = req.body?.fieldIds;
+    const removeFromForm = req.body?.removeFromForm !== false;
+    if (!Array.isArray(fieldIds) || fieldIds.length === 0) {
+      return res.status(400).json({ error: 'Select at least one field to delete' });
+    }
+    const result = await purgeFormFields({ auctionId, fieldIds, removeFromForm });
+    res.json({ success: true, ...result });
+  } catch (err) {
+    console.error('Error purging form fields:', err);
+    res.status(500).json({ error: err.message || 'Failed to purge fields' });
+  }
+});
+
+router.get('/auctions/:auctionId/requests', async (req, res) => {
+  try {
+    const data = await listAuctionRequestsWithDuplicates(req.params.auctionId);
+    res.json(data);
+  } catch (err) {
+    console.error('Error fetching Super Admin requests:', err);
+    res.status(500).json({ error: err.message || 'Server error' });
+  }
+});
+
+router.post('/auctions/:auctionId/requests/accept-all', async (req, res) => {
+  const auctionId = req.params.auctionId;
+  try {
+    const result = await acceptAllPendingRequests({
+      auctionId,
+      io: getSuperAdminAuctionIo(req, auctionId),
+    });
+    res.json({ success: true, ...result });
+  } catch (err) {
+    console.error('Error accepting all Super Admin requests:', err);
+    res.status(err.status || 500).json({ error: err.message || 'Server error' });
+  }
+});
+
+router.post('/auctions/:auctionId/requests/:requestId/accept', async (req, res) => {
+  const auctionId = req.params.auctionId;
+  try {
+    const result = await acceptPlayerRequest({
+      auctionId,
+      requestId: parseInt(req.params.requestId, 10),
+      overrides: req.body || {},
+      io: getSuperAdminAuctionIo(req, auctionId),
+    });
+    res.json({ success: true, ...result });
+  } catch (err) {
+    console.error('Error accepting Super Admin request:', err);
+    res.status(err.status || 500).json({ error: err.message || 'Server error' });
+  }
+});
+
+router.post('/auctions/:auctionId/requests/:requestId/reject', async (req, res) => {
+  const auctionId = req.params.auctionId;
+  try {
+    const updated = await rejectPlayerRequest({
+      auctionId,
+      requestId: parseInt(req.params.requestId, 10),
+      io: getSuperAdminAuctionIo(req, auctionId),
+    });
+    res.json({ success: true, request: updated });
+  } catch (err) {
+    console.error('Error rejecting Super Admin request:', err);
+    res.status(err.status || 500).json({ error: err.message || 'Server error' });
   }
 });
 

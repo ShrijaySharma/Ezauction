@@ -395,3 +395,25 @@ export const sellAsOwner = async (playerId, teamId) => {
   const response = await api.post('/admin/sell-as-owner', { playerId, teamId });
   return response.data;
 };
+
+// ─── Player Registration Requests ────────────────────────────────────────────
+
+export const getPlayerRequests = async () => {
+  const response = await api.get('/admin/requests');
+  return response.data;
+};
+
+export const acceptPlayerRequest = async (requestId, overrides = {}) => {
+  const response = await api.post(`/admin/requests/${requestId}/accept`, overrides);
+  return response.data;
+};
+
+export const acceptAllPlayerRequests = async () => {
+  const response = await api.post('/admin/requests/accept-all', {}, { timeout: 60000 });
+  return response.data;
+};
+
+export const rejectPlayerRequest = async (requestId) => {
+  const response = await api.post(`/admin/requests/${requestId}/reject`);
+  return response.data;
+};

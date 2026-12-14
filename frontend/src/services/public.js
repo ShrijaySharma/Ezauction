@@ -50,3 +50,30 @@ export const getPublicBroadcastConfig = async () => {
     }
 };
 
+export const getPublicRegistrationForm = async (auctionId) => {
+    const res = await fetch(getAuctionApiUrl('/public/registration-form', auctionId));
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'Failed to load form');
+    return data;
+};
+
+export const checkDuplicateMobile = async (auctionId, mobile) => {
+    const res = await fetch(getAuctionApiUrl('/public/registration-check-duplicate', auctionId), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mobile }),
+    });
+    const data = await res.json().catch(() => ({ duplicate: false }));
+    return res.ok ? data : { duplicate: false };
+};
+
+export const submitPublicRegistration = async (auctionId, formData) => {
+    const res = await fetch(getAuctionApiUrl('/public/register', auctionId), {
+        method: 'POST',
+        body: formData,
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'Failed to submit form');
+    return data;
+};
+

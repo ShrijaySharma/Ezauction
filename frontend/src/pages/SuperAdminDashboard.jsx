@@ -8,6 +8,7 @@ import {
   regenCreds,
   deleteAuction
 } from '../services/superAdmin';
+import FormBuilderModal from '../components/FormBuilderModal';
 import { logout, getCurrentUser } from '../services/auth';
 
 export default function SuperAdminDashboard({ initialUser }) {
@@ -27,6 +28,9 @@ export default function SuperAdminDashboard({ initialUser }) {
 
   // Links modal
   const [linksModalAuction, setLinksModalAuction] = useState(null);
+
+  // Registration form builder modal
+  const [formModalAuction, setFormModalAuction] = useState(null);
 
   // Toast / feedback message
   const [toast, setToast] = useState('');
@@ -308,14 +312,21 @@ export default function SuperAdminDashboard({ initialUser }) {
                 </div>
 
                 <div className="space-y-2 pt-4 border-t border-slate-800/80">
-                  {/* Dedicated Links Button */}
-                  <button
-                    onClick={() => setLinksModalAuction(auction)}
-                    className="w-full py-2 bg-emerald-600/10 hover:bg-emerald-600/20 text-emerald-400 border border-emerald-500/30 rounded-xl text-xs font-semibold transition flex items-center justify-center space-x-1"
-                  >
-                    <span>🔗</span>
-                    <span>View Links &amp; URLs</span>
-                  </button>
+                  {/* Dedicated Links Button + Create Form Button */}
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <button
+                      onClick={() => setLinksModalAuction(auction)}
+                      className="w-full py-2 bg-emerald-600/10 hover:bg-emerald-600/20 text-emerald-400 border border-emerald-500/30 rounded-xl text-xs font-semibold transition flex items-center justify-center space-x-1"
+                    >
+                      <span>View Links &amp; URLs</span>
+                    </button>
+                    <button
+                      onClick={() => setFormModalAuction(auction)}
+                      className="w-full py-2 bg-blue-600/10 hover:bg-blue-600/20 text-blue-400 border border-blue-500/30 rounded-xl text-xs font-semibold transition flex items-center justify-center"
+                    >
+                      Create Form
+                    </button>
+                  </div>
 
                   <div className="grid grid-cols-4 gap-1.5 pt-1">
                     <button
@@ -539,6 +550,11 @@ export default function SuperAdminDashboard({ initialUser }) {
                   label: '👥 Team Owner Login',
                   sub: 'For bidders to login with their team credentials',
                   path: `/auction/${linksModalAuction.id}/owner-login`
+                },
+                {
+                  label: 'Player Registration Form',
+                  sub: 'Shareable auction-specific registration form for players',
+                  path: `/auction/${linksModalAuction.id}/register`
                 }
               ].map((link, idx) => {
                 const fullUrl = `${origin}${link.path}`;
@@ -580,6 +596,15 @@ export default function SuperAdminDashboard({ initialUser }) {
             </button>
           </div>
         </div>
+      )}
+
+      {/* ── REGISTRATION FORM BUILDER / REQUESTS / PURGE MODAL ───────────────── */}
+      {formModalAuction && (
+        <FormBuilderModal
+          auction={formModalAuction}
+          onClose={() => setFormModalAuction(null)}
+          onToast={showToast}
+        />
       )}
     </div>
   );

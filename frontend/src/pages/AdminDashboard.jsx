@@ -9,6 +9,7 @@ import BulkUploadModal from '../components/BulkUploadModal';
 import CategoryQueueModal from '../components/CategoryQueueModal';
 import TradingWindowBanner from '../components/TradingWindowBanner';
 import ImageModal from '../components/ImageModal';
+import PlayerRequestsModal from '../components/PlayerRequestsModal';
 import { getSocketUrl, getAuctionApiUrl, setCurrentAuctionId, getCurrentAuctionId } from '../config';
 import { THEMES, getTheme, DEFAULT_THEME } from '../utils/themeEngine';
 import { generateTeamPDF } from '../utils/generateTeamPDF';
@@ -190,6 +191,11 @@ function AdminDashboard({ user }) {
   const [playerListSortBy, setPlayerListSortBy] = useState('serial'); // 'serial' | 'alphabetical'
   const [playerListPdfExporting, setPlayerListPdfExporting] = useState(false);
 
+  // ── Player Registration Requests State ──────────────────────────────────
+  const [showPlayerRequests, setShowPlayerRequests] = useState(false);
+  const [pendingRequestsCount, setPendingRequestsCount] = useState(0);
+  const [requestsRefreshKey, setRequestsRefreshKey] = useState(0);
+
   const handlePlayerListLogoUpload = (e, setter) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -211,7 +217,7 @@ function AdminDashboard({ user }) {
 
   // Disable body scroll when any modal is open
   useEffect(() => {
-    if (showHistory || showPlayerModal || showTeamManagement || showTeamModal || showTeamSquads || showPurseMonitoring || showBiddingLogicModal || showCredentialsModal || showAdminBidding || showTradingModal || showBroadcastControl) {
+    if (showHistory || showPlayerModal || showTeamManagement || showTeamModal || showTeamSquads || showPurseMonitoring || showBiddingLogicModal || showCredentialsModal || showAdminBidding || showTradingModal || showBroadcastControl || showPlayerRequests) {
       document.body.style.overflow = 'hidden';
     } else {
       document.body.style.overflow = 'unset';
@@ -219,7 +225,7 @@ function AdminDashboard({ user }) {
     return () => {
       document.body.style.overflow = 'unset';
     };
-  }, [showHistory, showPlayerModal, showTeamManagement, showTeamModal, showTeamSquads, showPurseMonitoring, showBiddingLogicModal, showCredentialsModal, showAdminBidding, showTradingModal, showBroadcastControl]);
+  }, [showHistory, showPlayerModal, showTeamManagement, showTeamModal, showTeamSquads, showPurseMonitoring, showBiddingLogicModal, showCredentialsModal, showAdminBidding, showTradingModal, showBroadcastControl, showPlayerRequests]);
 
   useEffect(() => {
     // Initialize Audio
@@ -500,10 +506,30 @@ function AdminDashboard({ user }) {
       alert('All players and bids have been cleared by an admin');
     });
 
+    newSocket.on('player-request-added', () => {
+      loadPendingRequestsCount();
+      setRequestsRefreshKey(k => k + 1);
+    });
+
+    newSocket.on('player-request-updated', () => {
+      loadPendingRequestsCount();
+      setRequestsRefreshKey(k => k + 1);
+    });
+
     return () => {
       newSocket.close();
     };
   }, []);
+
+  const loadPendingRequestsCount = async () => {
+    try {
+      const data = await adminService.getPlayerRequests();
+      const pending = (data?.requests || []).filter(r => r.status === 'PENDING').length;
+      setPendingRequestsCount(pending);
+    } catch {
+      // Migration might not have been applied yet; keep count safely at 0
+    }
+  };
 
   const loadData = async () => {
     await Promise.all([
@@ -511,7 +537,8 @@ function AdminDashboard({ user }) {
       loadCurrentBid(),
       loadAllBids(),
       loadPlayers(),
-      loadCategoryQueue()
+      loadCategoryQueue(),
+      loadPendingRequestsCount()
     ]);
   };
 
@@ -1279,6 +1306,7 @@ function AdminDashboard({ user }) {
       !showCategoryModal &&
       !showBulkModal &&
       !showOwnerSellModal &&
+      !showPlayerRequests &&
       !previewImage,
     currentPlayer,
     highestBid,
@@ -1617,6 +1645,24 @@ function AdminDashboard({ user }) {
                     </button>
                   </div>
                 )}
+
+                <button
+                  onClick={() => {
+                    setShowPlayerRequests(true);
+                    setShowSidebar(false);
+                  }}
+                  className="w-full px-4 py-3 bg-emerald-700/80 hover:bg-emerald-600/80 text-white rounded-lg transition-colors text-left shadow-lg border border-emerald-500/60"
+                >
+                  <div className="font-bold flex items-center justify-between gap-2">
+                    <span>Player Requests</span>
+                    {pendingRequestsCount > 0 && (
+                      <span className="px-2 py-0.5 text-xs font-black rounded-full bg-amber-400 text-gray-950">
+                        {pendingRequestsCount}
+                      </span>
+                    )}
+                  </div>
+                  <div className="text-sm text-emerald-100">Registration form submissions</div>
+                </button>
 
                 <button
                   onClick={() => {
@@ -4613,6 +4659,25 @@ function AdminDashboard({ user }) {
         </div>
       )}
       {/* ─────────────────────────────────────────────────────────────────────── */}
+
+      {/* ── Player Registration Requests Modal ─────────────────────────────── */}
+      <PlayerRequestsModal
+        isOpen={showPlayerRequests}
+        onClose={() => setShowPlayerRequests(false)}
+        auctionName={auctionId}
+        fetchRequests={() => adminService.getPlayerRequests()}
+        onAcceptRequest={async (reqId, overrides) => {
+          await adminService.acceptPlayerRequest(reqId, overrides);
+          loadPlayers();
+        }}
+        onAcceptAll={async () => {
+          await adminService.acceptAllPlayerRequests();
+          loadPlayers();
+        }}
+        onRejectRequest={(reqId) => adminService.rejectPlayerRequest(reqId)}
+        onCountsChange={(cnt) => setPendingRequestsCount(cnt)}
+        socketRefreshTrigger={requestsRefreshKey}
+      />
 
     </div>
   );

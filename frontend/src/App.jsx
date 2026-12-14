@@ -8,6 +8,7 @@ import AppOwnerDashboard from './pages/AppOwnerDashboard';
 import SuperAdminDashboard from './pages/SuperAdminDashboard';
 import Overlay from './pages/Overlay';
 import PublicLive from './pages/PublicLive';
+import PublicRegistrationForm from './pages/PublicRegistrationForm';
 import { getCurrentUser } from './services/auth';
 
 function AuctionAdminWrapper({ user }) {
@@ -72,6 +73,7 @@ function App() {
         <Route path="/super-admin/dashboard" element={<SuperAdminDashboard initialUser={user} />} />
 
         {/* Multi-Auction Scoped Routes */}
+        <Route path="/auction/:auctionId/register" element={<PublicRegistrationForm />} />
         <Route path="/auction/:auctionId/overlay" element={<Overlay />} />
         <Route path="/auction/:auctionId/live" element={<PublicLive />} />
         <Route path="/auction/:auctionId/host" element={<HostDashboard />} />
