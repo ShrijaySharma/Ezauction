@@ -23,6 +23,12 @@ function getTokens(themeKey) {
       label: 'rgba(12,207,190,0.7)', textDim: 'rgba(255,255,255,0.4)',
       isLight: false
     };
+    case 'midnight_yellow': return {
+      bg: '#001B2B', accent: '#FAE300', accentRgb: '250,227,0',
+      cardBg: 'rgba(0,29,46,0.85)', cardBorder: 'rgba(250,227,0,0.28)',
+      label: 'rgba(250,227,0,0.75)', textDim: 'rgba(255,255,255,0.45)',
+      isLight: false
+    };
     default: return { // black_gold
       bg: '#0A0A0A', accent: '#D4AF37', accentRgb: '212,175,55',
       cardBg: 'rgba(18,18,18,0.85)', cardBorder: 'rgba(212,175,55,0.25)',
@@ -32,7 +38,7 @@ function getTokens(themeKey) {
   }
 }
 
-export default function HostPurseView({ teamPurses, themeKey, getImageUrl }) {
+export default function HostPurseView({ teamPurses, playerStats = { sold: 0, unsold: 0, available: 0 }, themeKey, getImageUrl }) {
   const tk = getTokens(themeKey);
 
   if (!teamPurses || teamPurses.length === 0) {
@@ -55,8 +61,8 @@ export default function HostPurseView({ teamPurses, themeKey, getImageUrl }) {
       </div>
 
       {/* Header */}
-      <div className="relative z-10 shrink-0 flex flex-col items-center py-5 md:py-6 px-6">
-        <div className="flex items-center gap-3 mb-1">
+      <div className="relative z-10 shrink-0 flex flex-col items-center py-4 md:py-5 px-6 gap-2.5">
+        <div className="flex items-center gap-3">
           <div className="h-px w-12 opacity-50" style={{ background: tk.accent }} />
           <span className="font-black uppercase tracking-[0.4em] text-[10px] md:text-xs" style={{ color: tk.accent }}>Live Broadcast</span>
           <div className="h-px w-12 opacity-50" style={{ background: tk.accent }} />
@@ -64,6 +70,28 @@ export default function HostPurseView({ teamPurses, themeKey, getImageUrl }) {
         <h2 className="font-black uppercase tracking-tight leading-none" style={{ color: tk.isLight ? '#061E4E' : '#FFFFFF', fontSize: 'clamp(2rem, 4.5vw, 3.5rem)', letterSpacing: '-0.02em' }}>
           Team <span style={{ color: tk.accent }}>Purses</span>
         </h2>
+
+        {/* Player Status Summary Strip */}
+        <div className="flex flex-wrap items-center justify-center gap-2.5 sm:gap-4 mt-1">
+          {[
+            { label: 'Sold', value: playerStats?.sold ?? 0, color: tk.isLight ? '#047857' : '#34D399', bg: tk.isLight ? 'rgba(16,185,129,0.12)' : 'rgba(16,185,129,0.14)', border: 'rgba(16,185,129,0.35)' },
+            { label: 'Unsold', value: playerStats?.unsold ?? 0, color: tk.isLight ? '#B45309' : '#FBBF24', bg: tk.isLight ? 'rgba(245,158,11,0.12)' : 'rgba(245,158,11,0.14)', border: 'rgba(245,158,11,0.35)' },
+            { label: 'Remaining', value: playerStats?.available ?? 0, color: tk.accent, bg: `${tk.accent}18`, border: `${tk.accent}45` },
+          ].map(stat => (
+            <div
+              key={stat.label}
+              className="flex items-center gap-2 px-3.5 py-1.5 rounded-full border backdrop-blur-md"
+              style={{ background: stat.bg, borderColor: stat.border }}
+            >
+              <span className="text-[10px] md:text-xs font-black uppercase tracking-wider opacity-80" style={{ color: tk.isLight ? '#061E4E' : '#FFFFFF' }}>
+                {stat.label}
+              </span>
+              <span className="font-mono font-black text-sm md:text-base leading-none" style={{ color: stat.color }}>
+                {stat.value}
+              </span>
+            </div>
+          ))}
+        </div>
       </div>
 
       {/* Cards grid */}

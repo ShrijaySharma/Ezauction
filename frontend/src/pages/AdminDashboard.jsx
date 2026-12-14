@@ -122,7 +122,7 @@ function AdminDashboard({ user }) {
   const [connectionError, setConnectionError] = useState(false);
   const [previewImage, setPreviewImage] = useState(null);
 
-  // ── Memoized team player counts (avoids O(players × teams) on every bid render) ──
+  // ── Memoized team player counts & auction progress stats ──
   const playersBoughtByTeam = useMemo(() => {
     const map = {};
     players.forEach(p => {
@@ -132,6 +132,37 @@ function AdminDashboard({ user }) {
     });
     return map;
   }, [players]);
+
+  const playerStats = useMemo(() => {
+    let sold = 0;
+    let unsold = 0;
+    let remaining = 0;
+    players.forEach(p => {
+      if (p.status === 'SOLD') sold += 1;
+      else if (p.status === 'UNSOLD') unsold += 1;
+      else remaining += 1;
+    });
+    return { sold, unsold, remaining };
+  }, [players]);
+
+  // ── Keyboard Bidding Shortcuts (Admin Console) ──
+  const [keyboardShortcutsEnabled, setKeyboardShortcutsEnabled] = useState(false);
+
+  const sortedTeamsWithShortcuts = useMemo(() => {
+    const sorted = [...teams].sort((a, b) =>
+      (a.name || '').trim().localeCompare((b.name || '').trim(), undefined, { sensitivity: 'base' })
+    );
+    return sorted.map((team, idx) => {
+      let shortcutKey = null;
+      if (idx < 9) {
+        shortcutKey = String(idx + 1); // 1-9
+      } else {
+        const letterIdx = idx - 9;
+        if (letterIdx < 26) shortcutKey = String.fromCharCode(65 + letterIdx); // A-Z (skipping 0)
+      }
+      return { team, shortcutKey };
+    });
+  }, [teams]);
 
   // ── Display Settings (A/C/S toggles — server-side, global across all portals) ────────────
   const [showAge, setShowAge] = useState(true);
@@ -1191,6 +1222,139 @@ function AdminDashboard({ user }) {
 
   const currentBid = highestBid ? highestBid.amount : (currentPlayer ? currentPlayer.base_price : 0);
 
+  const getTeamBidEligibility = (team) => {
+    const playersBought = playersBoughtByTeam[team.id] || 0;
+    const maxAllowed = auctionState?.maxPlayersPerTeam || 10;
+    const remainingPlayers = maxAllowed - playersBought;
+    const isLogicOn = auctionState?.enforceMaxBid === 1 || auctionState?.enforceMaxBid === true || enforceMaxBid;
+    const baseAmount = auctionState?.baseBidAmount !== undefined ? auctionState.baseBidAmount : (newBaseBidAmount || 1000);
+    const reservedPlayersCount = Math.max(0, remainingPlayers - 1);
+    const minimumAmountToKeep = isLogicOn ? (reservedPlayersCount * baseAmount) : 0;
+    const maxBidAllowed = isLogicOn
+      ? (remainingPlayers <= 0 ? 0 : Math.max(0, (team.budget || 0) - minimumAmountToKeep))
+      : (team.budget || 0);
+
+    const baseBidPrice = currentPlayer?.base_price || 0;
+    const inc1 = parseInt(customBidIncrement) || 0;
+    const inc2 = parseInt(customBidIncrement2) || 0;
+    const nextBid1 = currentBid + inc1;
+    const nextBid2 = currentBid + inc2;
+
+    const isSquadFull = isLogicOn && remainingPlayers <= 0;
+    const canAffordBase = !isSquadFull && maxBidAllowed >= baseBidPrice;
+    const canAfford1 = !isSquadFull && maxBidAllowed >= nextBid1;
+    const canAfford2 = !isSquadFull && maxBidAllowed >= nextBid2;
+
+    return {
+      playersBought,
+      maxAllowed,
+      maxBidAllowed,
+      baseBidPrice,
+      isSquadFull,
+      canAffordBase,
+      canAfford1,
+      canAfford2,
+    };
+  };
+
+  // Ref keeps latest keyboard bidding context without re-attaching listeners on every bid
+  const shortcutBiddingContextRef = useRef(null);
+  shortcutBiddingContextRef.current = {
+    active:
+      showAdminBidding &&
+      keyboardShortcutsEnabled &&
+      !showSidebar &&
+      !showTeamManagement &&
+      !showTeamModal &&
+      !showTeamSquads &&
+      !showPurseMonitoring &&
+      !showBiddingLogicModal &&
+      !showCredentialsModal &&
+      !showTradingModal &&
+      !showBroadcastControl &&
+      !showPdfModal &&
+      !showPlayerListPdfModal &&
+      !showHistory &&
+      !showPlayerModal &&
+      !showCategoryModal &&
+      !showBulkModal &&
+      !showOwnerSellModal &&
+      !previewImage,
+    currentPlayer,
+    highestBid,
+    auctionState,
+    customBidIncrement,
+    customBidIncrement2,
+    sortedTeamsWithShortcuts,
+    getTeamBidEligibility,
+    handleAdminPlaceBid,
+  };
+
+  useEffect(() => {
+    if (!showAdminBidding || !keyboardShortcutsEnabled) return;
+
+    const resolvePressedKey = (e) => {
+      const code = e.code || '';
+      if (/^Digit[1-9]$/.test(code)) return code.slice(5);
+      if (/^Numpad[1-9]$/.test(code)) return code.slice(6);
+      if (/^Key[A-Z]$/.test(code)) return code.slice(3);
+      const raw = (e.key || '').toUpperCase();
+      return /^[1-9A-Z]$/.test(raw) ? raw : null;
+    };
+
+    const handleKeyDown = (e) => {
+      const ctx = shortcutBiddingContextRef.current;
+      if (!ctx || !ctx.active) return;
+      if (e.repeat || e.ctrlKey || e.altKey || e.metaKey) return;
+
+      const el = document.activeElement;
+      if (
+        el &&
+        (el.tagName === 'INPUT' ||
+          el.tagName === 'TEXTAREA' ||
+          el.tagName === 'SELECT' ||
+          el.isContentEditable)
+      ) {
+        return;
+      }
+
+      const key = resolvePressedKey(e);
+      if (!key) return;
+
+      const match = ctx.sortedTeamsWithShortcuts.find(item => item.shortcutKey === key);
+      if (!match) return;
+
+      e.preventDefault();
+
+      const { team } = match;
+      const { currentPlayer: player, highestBid: topBid, auctionState: state } = ctx;
+      if (!player || state.status !== 'LIVE' || state.biddingLocked) return;
+
+      const elig = ctx.getTeamBidEligibility(team);
+      if (elig.isSquadFull) return;
+
+      if (!topBid) {
+        if (elig.canAffordBase) {
+          ctx.handleAdminPlaceBid(team.id, 'BASE');
+        }
+        return;
+      }
+
+      if (topBid.team_id === team.id) return;
+
+      if (e.shiftKey) {
+        if (elig.canAfford2) {
+          ctx.handleAdminPlaceBid(team.id, 'INCREMENT', ctx.customBidIncrement2);
+        }
+      } else if (elig.canAfford1) {
+        ctx.handleAdminPlaceBid(team.id, 'INCREMENT', ctx.customBidIncrement);
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [showAdminBidding, keyboardShortcutsEnabled]);
+
   // Admin Bidding Mode 2.0 handlers
   const handleAdminBidV2 = async (increment) => {
     if (!currentPlayer) {
@@ -1538,6 +1702,17 @@ function AdminDashboard({ user }) {
                       🔒 BIDDING LOCKED
                     </div>
                   )}
+                  <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                    <span className="px-2.5 py-1 bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 rounded-lg text-xs sm:text-sm font-bold">
+                      Sold: {playerStats.sold}
+                    </span>
+                    <span className="px-2.5 py-1 bg-amber-500/15 border border-amber-500/35 text-amber-300 rounded-lg text-xs sm:text-sm font-bold">
+                      Unsold: {playerStats.unsold}
+                    </span>
+                    <span className="px-2.5 py-1 bg-sky-500/15 border border-sky-500/35 text-sky-300 rounded-lg text-xs sm:text-sm font-bold">
+                      Remaining: {playerStats.remaining}
+                    </span>
+                  </div>
                 </div>
                 <div className="grid grid-cols-3 sm:flex gap-2 w-full sm:w-auto">
                   <button
@@ -3219,6 +3394,17 @@ function AdminDashboard({ user }) {
               <h2 className="text-lg sm:text-2xl font-bold text-white flex items-center gap-2">
                 <span>⚡</span> Admin Bidding Console
               </h2>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="px-2 py-0.5 bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 rounded text-[11px] sm:text-xs font-bold">
+                  Sold: {playerStats.sold}
+                </span>
+                <span className="px-2 py-0.5 bg-amber-500/15 border border-amber-500/35 text-amber-300 rounded text-[11px] sm:text-xs font-bold">
+                  Unsold: {playerStats.unsold}
+                </span>
+                <span className="px-2 py-0.5 bg-sky-500/15 border border-sky-500/35 text-sky-300 rounded text-[11px] sm:text-xs font-bold">
+                  Remaining: {playerStats.remaining}
+                </span>
+              </div>
               <div className="hidden sm:block h-8 w-px bg-gray-600 mx-1"></div>
               <div className="flex flex-wrap items-center gap-2 sm:gap-3">
                 <span className="text-gray-300 text-xs sm:text-sm font-semibold shrink-0">BID Increments:</span>
@@ -3334,11 +3520,26 @@ function AdminDashboard({ user }) {
               </button>
 
               <button
-                onClick={handleUndoBid}
+                onClick={() => handleUndoBid()}
                 disabled={!currentPlayer || !highestBid}
                 className="px-2.5 sm:px-4 py-1.5 sm:py-2 bg-gray-700 hover:bg-gray-600 disabled:bg-gray-800 disabled:text-gray-500 disabled:cursor-not-allowed text-white rounded border border-gray-500 disabled:border-gray-700 text-xs sm:text-sm font-semibold transition-colors"
               >
                 ↩ Undo Last Bid
+              </button>
+
+              <button
+                type="button"
+                onClick={(e) => {
+                  setKeyboardShortcutsEnabled(prev => !prev);
+                  e.currentTarget.blur();
+                }}
+                className={`px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded text-xs sm:text-sm font-bold border transition-colors ${keyboardShortcutsEnabled
+                  ? 'bg-emerald-600 hover:bg-emerald-500 text-white border-emerald-400 shadow-lg shadow-emerald-900/40'
+                  : 'bg-gray-700 hover:bg-gray-600 text-gray-300 border-gray-600'
+                  }`}
+                title="Toggle alphabetical keyboard shortcuts (1-9, A-Z)"
+              >
+                ⌨️ Keys: {keyboardShortcutsEnabled ? 'ON' : 'OFF'}
               </button>
 
               <button
@@ -3349,6 +3550,12 @@ function AdminDashboard({ user }) {
               </button>
             </div>
           </div>
+
+          {keyboardShortcutsEnabled && (
+            <div className="bg-emerald-950/70 border-b border-emerald-500/40 px-4 py-1.5 text-center text-[11px] sm:text-xs font-semibold text-emerald-200 shrink-0">
+              ⌨️ Keyboard Bidding ON — Tap <span className="font-mono font-black text-white">[1–9 / A–Z]</span> for Base (1st bid) or <span className="font-mono font-black text-white">+B1</span> · Hold <span className="font-mono font-black text-white">Shift + Key</span> for <span className="font-mono font-black text-white">+B2</span>
+            </div>
+          )}
 
           <div className="flex-1 flex flex-col lg:flex-row lg:overflow-hidden">
             {/* Left Column: Player Info */}
@@ -3565,32 +3772,34 @@ function AdminDashboard({ user }) {
 
             {/* Right Column: Teams Grid */}
             <div className="flex-1 bg-gray-900 p-3 sm:p-6 lg:overflow-y-auto">
-              {teams.length > 0 ? (
+              {sortedTeamsWithShortcuts.length > 0 ? (
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-4 gap-4">
-                  {teams.map(team => {
-                    const playersBought = playersBoughtByTeam[team.id] || 0;
-                    const maxAllowed = auctionState?.maxPlayersPerTeam || 10;
-                    const remainingPlayers = maxAllowed - playersBought;
-                    const isLogicOn = auctionState?.enforceMaxBid === 1 || auctionState?.enforceMaxBid === true || enforceMaxBid;
-                    const baseAmount = auctionState?.baseBidAmount !== undefined ? auctionState.baseBidAmount : (newBaseBidAmount || 1000);
-                    const reservedPlayersCount = Math.max(0, remainingPlayers - 1);
-                    const minimumAmountToKeep = isLogicOn ? (reservedPlayersCount * baseAmount) : 0;
-                    const maxBidAllowed = isLogicOn
-                      ? (remainingPlayers <= 0 ? 0 : Math.max(0, (team.budget || 0) - minimumAmountToKeep))
-                      : (team.budget || 0);
-
-                    const baseBidPrice = currentPlayer?.base_price || 0;
-                    const nextBid1 = currentBid + parseInt(customBidIncrement);
-                    const nextBid2 = currentBid + parseInt(customBidIncrement2);
-
-                    const isSquadFull = isLogicOn && remainingPlayers <= 0;
-                    const canAffordBase = !isSquadFull && maxBidAllowed >= baseBidPrice;
-                    const canAfford1 = !isSquadFull && maxBidAllowed >= nextBid1;
-                    const canAfford2 = !isSquadFull && maxBidAllowed >= nextBid2;
+                  {sortedTeamsWithShortcuts.map(({ team, shortcutKey }) => {
+                    const {
+                      playersBought,
+                      maxAllowed,
+                      maxBidAllowed,
+                      baseBidPrice,
+                      isSquadFull,
+                      canAffordBase,
+                      canAfford1,
+                      canAfford2,
+                    } = getTeamBidEligibility(team);
 
                     return (
-                      <div key={team.id} className={`bg-gray-800 rounded-xl border-2 p-4 flex flex-col shadow-lg transition-all ${highestBid?.team_id === team.id ? 'border-green-500 shadow-green-500/20 ring-1 ring-green-500' : 'border-gray-700 hover:border-gray-500'
+                      <div key={team.id} className={`relative bg-gray-800 rounded-xl border-2 p-4 flex flex-col shadow-lg transition-all ${highestBid?.team_id === team.id ? 'border-green-500 shadow-green-500/20 ring-1 ring-green-500' : 'border-gray-700 hover:border-gray-500'
                         }`}>
+                        {keyboardShortcutsEnabled && shortcutKey && (
+                          <div
+                            className={`absolute top-2.5 right-2.5 min-w-[26px] h-6 px-1.5 rounded-md font-mono text-xs font-black flex items-center justify-center border shadow-sm ${highestBid?.team_id === team.id
+                              ? 'bg-green-500 text-gray-950 border-green-300'
+                              : 'bg-emerald-500/20 text-emerald-300 border-emerald-400/50'
+                              }`}
+                            title={`Press '${shortcutKey}' for Base / +B1, Shift+'${shortcutKey}' for +B2`}
+                          >
+                            {shortcutKey}
+                          </div>
+                        )}
                         <div className="flex items-center gap-3 mb-3">
                           <div className="w-12 h-12 rounded-full bg-gray-700 flex items-center justify-center overflow-hidden border border-gray-600 shrink-0">
                             {team.logo ? (
@@ -3599,7 +3808,7 @@ function AdminDashboard({ user }) {
                               <span className="text-xl font-bold text-gray-400">{team.name.charAt(0)}</span>
                             )}
                           </div>
-                          <div className="min-w-0">
+                          <div className={`min-w-0 flex-1 ${keyboardShortcutsEnabled && shortcutKey ? 'pr-7' : ''}`}>
                             <div className="font-bold text-white text-lg truncate leading-tight" title={team.name}>{team.name}</div>
                             <div className="text-green-400 font-mono font-semibold">₹{team.budget?.toLocaleString('en-IN')}</div>
                             <div className="text-blue-400 text-xs font-bold mt-0.5">Players: {playersBought}/{maxAllowed}</div>

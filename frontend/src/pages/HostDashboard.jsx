@@ -46,6 +46,7 @@ function HostDashboard({ user }) {
   const [audioEnabled, setAudioEnabled] = useState(false);
   const [showMenu, setShowMenu] = useState(false);
   const [teamPurses, setTeamPurses] = useState([]);
+  const [playerStats, setPlayerStats] = useState({ sold: 0, unsold: 0, available: 0 });
   const [connectionError, setConnectionError] = useState(false);
   const [previewImage, setPreviewImage] = useState(null);
   const [soldAnimation, setSoldAnimation] = useState(null); // { playerName, teamName, price }
@@ -266,6 +267,7 @@ function HostDashboard({ user }) {
       setHighestBid(null);
       setCurrentBid(0);
       setAllBids([]);
+      setPlayerStats({ sold: 0, unsold: 0, available: 0 });
     });
 
     // ── Broadcast Control socket listeners (new — don't affect bidding) ─────
@@ -283,6 +285,7 @@ function HostDashboard({ user }) {
         // Auto-load purse data when admin switches to purse/teams view
         if (data.mode === 'purse' || data.mode === 'teams') {
           loadTeamPurses();
+          if (data.mode === 'purse') loadCurrentInfo();
         }
         // Auto-load leaderboard when admin switches to topplayers (use ref to avoid stale closure)
         if (data.mode === 'topplayers') {
@@ -312,6 +315,7 @@ function HostDashboard({ user }) {
         purseRefreshTimer = null;
         loadTeamPurses();
         loadTeams();
+        loadCurrentInfo();
       }, delayMs);
     };
 
@@ -454,6 +458,10 @@ function HostDashboard({ user }) {
 
       const newBid = data.highestBid ? data.highestBid.amount : (data.player ? data.player.base_price : 0);
       setCurrentBid(newBid);
+
+      if (data.stats) {
+        setPlayerStats(data.stats);
+      }
 
       if (data.status !== status) {
         setStatus(data.status);
@@ -638,6 +646,7 @@ function HostDashboard({ user }) {
           {displayMode === 'purse' && (
             <HostPurseView
               teamPurses={teamPurses}
+              playerStats={playerStats}
               theme={theme}
               themeKey={themeKey}
               getImageUrl={getImageUrl}
