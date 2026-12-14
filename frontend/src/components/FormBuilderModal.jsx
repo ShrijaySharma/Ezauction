@@ -18,6 +18,7 @@ const QUESTION_TYPES = [
   { value: 'checkbox', label: 'Checkboxes' },
   { value: 'dropdown', label: 'Dropdown' },
   { value: 'file_upload', label: 'File Upload (Image)' },
+  { value: 'image_display', label: 'Image / QR Display' },
 ];
 
 const AUCTION_FIELD_MAPS = [
@@ -46,6 +47,8 @@ export default function FormBuilderModal({ auction, onClose, onToast }) {
   const [logoPreview, setLogoPreview] = useState(null);
   const [removeLogo, setRemoveLogo] = useState(false);
   const [questions, setQuestions] = useState([]);
+  const [questionImageFiles, setQuestionImageFiles] = useState({});
+  const [questionImagePreviews, setQuestionImagePreviews] = useState({});
   const [isSaved, setIsSaved] = useState(false);
   const [pendingCount, setPendingCount] = useState(0);
   const [storedFields, setStoredFields] = useState([]);
@@ -72,6 +75,8 @@ export default function FormBuilderModal({ auction, onClose, onToast }) {
       setLogoFile(null);
       setRemoveLogo(false);
       setQuestions(Array.isArray(f.questions) ? f.questions : []);
+      setQuestionImageFiles({});
+      setQuestionImagePreviews({});
       setIsSaved(Boolean(data.isSaved));
       setPendingCount(data.pendingCount || 0);
       setStoredFields(data.storedFields || []);
@@ -98,6 +103,30 @@ export default function FormBuilderModal({ auction, onClose, onToast }) {
     reader.readAsDataURL(compressed);
   };
 
+  const handleQuestionImageSelect = async (qId, e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const compressed = await compressImageForUpload(file, { maxSide: 1200, quality: 0.9 });
+    setQuestionImageFiles(prev => ({ ...prev, [qId]: compressed }));
+    const reader = new FileReader();
+    reader.onload = () => setQuestionImagePreviews(prev => ({ ...prev, [qId]: reader.result }));
+    reader.readAsDataURL(compressed);
+  };
+
+  const handleRemoveQuestionImage = (index, qId) => {
+    setQuestionImageFiles(prev => {
+      const next = { ...prev };
+      delete next[qId];
+      return next;
+    });
+    setQuestionImagePreviews(prev => {
+      const next = { ...prev };
+      delete next[qId];
+      return next;
+    });
+    updateQuestion(index, { imageUrl: null });
+  };
+
   const addQuestion = () => {
     const newId = `q_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
     setQuestions(prev => [
@@ -109,6 +138,7 @@ export default function FormBuilderModal({ auction, onClose, onToast }) {
         required: false,
         options: ['Option 1', 'Option 2'],
         mapTo: 'none',
+        imageUrl: null,
       },
     ]);
   };
@@ -118,7 +148,10 @@ export default function FormBuilderModal({ auction, onClose, onToast }) {
       prev.map((q, i) => {
         if (i !== index) return q;
         const next = { ...q, ...patch };
-        if (['multiple_choice', 'checkbox', 'dropdown'].includes(next.type) && (!next.options || next.options.length === 0)) {
+        if (next.type === 'image_display') {
+          next.required = false;
+          next.mapTo = 'none';
+        } else if (['multiple_choice', 'checkbox', 'dropdown'].includes(next.type) && (!next.options || next.options.length === 0)) {
           next.options = ['Option 1', 'Option 2'];
         }
         return next;
@@ -135,6 +168,19 @@ export default function FormBuilderModal({ auction, onClose, onToast }) {
   };
 
   const removeQuestion = (index) => {
+    const target = questions[index];
+    if (target?.id) {
+      setQuestionImageFiles(prev => {
+        const next = { ...prev };
+        delete next[target.id];
+        return next;
+      });
+      setQuestionImagePreviews(prev => {
+        const next = { ...prev };
+        delete next[target.id];
+        return next;
+      });
+    }
     setQuestions(prev => prev.filter((_, i) => i !== index));
   };
 
@@ -143,9 +189,20 @@ export default function FormBuilderModal({ auction, onClose, onToast }) {
       alert('Form title is required');
       return;
     }
-    const validQuestions = questions.filter(q => String(q.label || '').trim() !== '');
+    const validQuestions = questions.filter(
+      q =>
+        String(q.label || '').trim() !== '' ||
+        (q.type === 'image_display' && (q.imageUrl || questionImageFiles[q.id]))
+    );
     if (validQuestions.length === 0) {
       alert('Add at least one question');
+      return;
+    }
+    const missingDisplayImg = validQuestions.find(
+      q => q.type === 'image_display' && !q.imageUrl && !questionImageFiles[q.id]
+    );
+    if (missingDisplayImg) {
+      alert(`Please upload an image for "${missingDisplayImg.label || 'Image / QR Display'}"`);
       return;
     }
 
@@ -161,9 +218,17 @@ export default function FormBuilderModal({ auction, onClose, onToast }) {
       if (removeLogo) fd.append('removeLogo', 'true');
       if (logoFile) fd.append('logo', logoFile);
 
+      validQuestions.forEach(q => {
+        if (q.type === 'image_display' && questionImageFiles[q.id]) {
+          fd.append(`q_image_${q.id}`, questionImageFiles[q.id]);
+        }
+      });
+
       const res = await saveAuctionForm(auction.id, fd);
       setIsSaved(true);
       setQuestions(res.form?.questions || validQuestions);
+      setQuestionImageFiles({});
+      setQuestionImagePreviews({});
       if (res.form?.logo_url) {
         setLogoUrl(res.form.logo_url);
         setLogoPreview(getImageUrl(res.form.logo_url));
@@ -228,7 +293,7 @@ export default function FormBuilderModal({ auction, onClose, onToast }) {
           type: q.type,
           mapTo: q.mapTo || 'none',
           responseCount: 0,
-          fileCount: 0,
+          fileCount: q.type === 'image_display' && q.imageUrl ? 1 : 0,
         });
       }
     });
@@ -421,120 +486,180 @@ export default function FormBuilderModal({ auction, onClose, onToast }) {
                     </button>
                   </div>
 
-                  {questions.map((q, idx) => (
-                    <div key={q.id || idx} className="bg-slate-800/50 border border-slate-700 rounded-2xl p-4 space-y-3">
-                      <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center">
-                        <div className="sm:col-span-5">
-                          <input
-                            type="text"
-                            value={q.label}
-                            onChange={(e) => updateQuestion(idx, { label: e.target.value })}
-                            placeholder="Question"
-                            className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-sm text-white focus:outline-none focus:border-emerald-500"
-                          />
-                        </div>
-                        <div className="sm:col-span-3">
-                          <select
-                            value={q.type}
-                            onChange={(e) => updateQuestion(idx, { type: e.target.value })}
-                            className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-xs text-white focus:outline-none focus:border-emerald-500"
-                          >
-                            {QUESTION_TYPES.map(t => (
-                              <option key={t.value} value={t.value}>{t.label}</option>
-                            ))}
-                          </select>
-                        </div>
-                        <div className="sm:col-span-4">
-                          <select
-                            value={q.mapTo || 'none'}
-                            onChange={(e) => updateQuestion(idx, { mapTo: e.target.value })}
-                            className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-xs text-emerald-300 focus:outline-none focus:border-emerald-500"
-                          >
-                            {AUCTION_FIELD_MAPS.map(m => (
-                              <option key={m.value} value={m.value}>{m.label}</option>
-                            ))}
-                          </select>
-                        </div>
-                      </div>
+                  {questions.map((q, idx) => {
+                    const qImgPreview =
+                      questionImagePreviews[q.id] ||
+                      (q.imageUrl ? getImageUrl(q.imageUrl) : null);
 
-                      {['multiple_choice', 'checkbox', 'dropdown'].includes(q.type) && (
-                        <div className="space-y-1.5 pl-2 border-l-2 border-slate-700">
-                          {(q.options || []).map((opt, optIdx) => (
-                            <div key={optIdx} className="flex items-center gap-2">
-                              <input
-                                type="text"
-                                value={opt}
-                                onChange={(e) => {
-                                  const nextOpts = [...(q.options || [])];
-                                  nextOpts[optIdx] = e.target.value;
-                                  updateQuestion(idx, { options: nextOpts });
-                                }}
-                                placeholder={`Option ${optIdx + 1}`}
-                                className="flex-1 sm:max-w-xs px-2.5 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-xs text-white"
-                              />
-                              {(q.options || []).length > 1 && (
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    const nextOpts = (q.options || []).filter((_, j) => j !== optIdx);
+                    return (
+                      <div key={q.id || idx} className="bg-slate-800/50 border border-slate-700 rounded-2xl p-4 space-y-3">
+                        <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center">
+                          <div className="sm:col-span-5">
+                            <input
+                              type="text"
+                              value={q.label}
+                              onChange={(e) => updateQuestion(idx, { label: e.target.value })}
+                              placeholder={q.type === 'image_display' ? 'Title / Caption' : 'Question'}
+                              className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-sm text-white focus:outline-none focus:border-emerald-500"
+                            />
+                          </div>
+                          <div className="sm:col-span-3">
+                            <select
+                              value={q.type}
+                              onChange={(e) => updateQuestion(idx, { type: e.target.value })}
+                              className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-xs text-white focus:outline-none focus:border-emerald-500"
+                            >
+                              {QUESTION_TYPES.map(t => (
+                                <option key={t.value} value={t.value}>{t.label}</option>
+                              ))}
+                            </select>
+                          </div>
+                          <div className="sm:col-span-4">
+                            {q.type === 'image_display' ? (
+                              <div className="px-3 py-2 bg-slate-950/60 border border-slate-800 rounded-lg text-xs text-slate-400 font-medium text-center">
+                                Display Only
+                              </div>
+                            ) : (
+                              <select
+                                value={q.mapTo || 'none'}
+                                onChange={(e) => updateQuestion(idx, { mapTo: e.target.value })}
+                                className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-xs text-emerald-300 focus:outline-none focus:border-emerald-500"
+                              >
+                                {AUCTION_FIELD_MAPS.map(m => (
+                                  <option key={m.value} value={m.value}>{m.label}</option>
+                                ))}
+                              </select>
+                            )}
+                          </div>
+                        </div>
+
+                        {q.type === 'image_display' && (
+                          <div className="pl-2 border-l-2 border-emerald-500/40">
+                            {qImgPreview ? (
+                              <div className="flex flex-wrap items-center gap-3 p-3 bg-slate-950/70 border border-slate-700 rounded-xl">
+                                <div className="bg-white rounded-lg p-1.5 shrink-0">
+                                  <img
+                                    src={qImgPreview}
+                                    alt={q.label || 'Question image'}
+                                    className="h-24 w-24 object-contain"
+                                  />
+                                </div>
+                                <div className="flex flex-col gap-2">
+                                  <label className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-white rounded-lg text-xs font-semibold cursor-pointer text-center transition">
+                                    Replace Image
+                                    <input
+                                      type="file"
+                                      accept="image/*,.heic,.heif,.avif"
+                                      onChange={(e) => { handleQuestionImageSelect(q.id, e); e.target.value = ''; }}
+                                      className="hidden"
+                                    />
+                                  </label>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleRemoveQuestionImage(idx, q.id)}
+                                    className="px-3 py-1.5 bg-red-500/15 hover:bg-red-500/25 text-red-300 rounded-lg text-xs font-semibold transition"
+                                  >
+                                    Remove Image
+                                  </button>
+                                </div>
+                              </div>
+                            ) : (
+                              <label className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-dashed border-slate-600 bg-slate-950/70 hover:border-emerald-500 text-xs font-semibold text-emerald-400 cursor-pointer transition">
+                                <span>Upload Image / QR Code</span>
+                                <input
+                                  type="file"
+                                  accept="image/*,.heic,.heif,.avif"
+                                  onChange={(e) => { handleQuestionImageSelect(q.id, e); e.target.value = ''; }}
+                                  className="hidden"
+                                />
+                              </label>
+                            )}
+                          </div>
+                        )}
+
+                        {['multiple_choice', 'checkbox', 'dropdown'].includes(q.type) && (
+                          <div className="space-y-1.5 pl-2 border-l-2 border-slate-700">
+                            {(q.options || []).map((opt, optIdx) => (
+                              <div key={optIdx} className="flex items-center gap-2">
+                                <input
+                                  type="text"
+                                  value={opt}
+                                  onChange={(e) => {
+                                    const nextOpts = [...(q.options || [])];
+                                    nextOpts[optIdx] = e.target.value;
                                     updateQuestion(idx, { options: nextOpts });
                                   }}
-                                  className="px-2 py-1 text-xs text-slate-400 hover:text-red-400"
-                                >
-                                  ×
-                                </button>
-                              )}
-                            </div>
-                          ))}
-                          <button
-                            type="button"
-                            onClick={() => updateQuestion(idx, { options: [...(q.options || []), `Option ${(q.options || []).length + 1}`] })}
-                            className="text-xs font-semibold text-emerald-400 hover:text-emerald-300 mt-1"
-                          >
-                            + Add Option
-                          </button>
-                        </div>
-                      )}
+                                  placeholder={`Option ${optIdx + 1}`}
+                                  className="flex-1 sm:max-w-xs px-2.5 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-xs text-white"
+                                />
+                                {(q.options || []).length > 1 && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const nextOpts = (q.options || []).filter((_, j) => j !== optIdx);
+                                      updateQuestion(idx, { options: nextOpts });
+                                    }}
+                                    className="px-2 py-1 text-xs text-slate-400 hover:text-red-400"
+                                  >
+                                    ×
+                                  </button>
+                                )}
+                              </div>
+                            ))}
+                            <button
+                              type="button"
+                              onClick={() => updateQuestion(idx, { options: [...(q.options || []), `Option ${(q.options || []).length + 1}`] })}
+                              className="text-xs font-semibold text-emerald-400 hover:text-emerald-300 mt-1"
+                            >
+                              + Add Option
+                            </button>
+                          </div>
+                        )}
 
-                      <div className="flex items-center justify-between pt-2 border-t border-slate-700/60 text-xs">
-                        <label className="flex items-center gap-2 text-slate-300 cursor-pointer">
-                          <input
-                            type="checkbox"
-                            checked={Boolean(q.required)}
-                            onChange={(e) => updateQuestion(idx, { required: e.target.checked })}
-                            className="rounded border-slate-600 bg-slate-950 text-emerald-500"
-                          />
-                          <span>Required</span>
-                        </label>
+                        <div className="flex items-center justify-between pt-2 border-t border-slate-700/60 text-xs">
+                          {q.type === 'image_display' ? (
+                            <span className="text-slate-400">Image Display</span>
+                          ) : (
+                            <label className="flex items-center gap-2 text-slate-300 cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={Boolean(q.required)}
+                                onChange={(e) => updateQuestion(idx, { required: e.target.checked })}
+                                className="rounded border-slate-600 bg-slate-950 text-emerald-500"
+                              />
+                              <span>Required</span>
+                            </label>
+                          )}
 
-                        <div className="flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            disabled={idx === 0}
-                            onClick={() => moveQuestion(idx, -1)}
-                            className="px-2 py-1 bg-slate-900 hover:bg-slate-700 disabled:opacity-30 text-slate-300 rounded border border-slate-700"
-                          >
-                            Up
-                          </button>
-                          <button
-                            type="button"
-                            disabled={idx === questions.length - 1}
-                            onClick={() => moveQuestion(idx, 1)}
-                            className="px-2 py-1 bg-slate-900 hover:bg-slate-700 disabled:opacity-30 text-slate-300 rounded border border-slate-700"
-                          >
-                            Down
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => removeQuestion(idx)}
-                            className="px-2.5 py-1 bg-red-500/15 hover:bg-red-500/30 text-red-300 rounded border border-red-500/20"
-                          >
-                            Remove
-                          </button>
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              disabled={idx === 0}
+                              onClick={() => moveQuestion(idx, -1)}
+                              className="px-2 py-1 bg-slate-900 hover:bg-slate-700 disabled:opacity-30 text-slate-300 rounded border border-slate-700"
+                            >
+                              Up
+                            </button>
+                            <button
+                              type="button"
+                              disabled={idx === questions.length - 1}
+                              onClick={() => moveQuestion(idx, 1)}
+                              className="px-2 py-1 bg-slate-900 hover:bg-slate-700 disabled:opacity-30 text-slate-300 rounded border border-slate-700"
+                            >
+                              Down
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => removeQuestion(idx)}
+                              className="px-2.5 py-1 bg-red-500/15 hover:bg-red-500/30 text-red-300 rounded border border-red-500/20"
+                            >
+                              Remove
+                            </button>
+                          </div>
                         </div>
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </div>
 

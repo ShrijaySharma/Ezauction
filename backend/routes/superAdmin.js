@@ -8,6 +8,7 @@ import {
   getDefaultFormConfig,
   sanitizeQuestions,
   processFormLogoToWebp,
+  processFormQuestionImageToWebp,
   removeStorageUrls,
   listAuctionRequestsWithDuplicates,
   acceptPlayerRequest,
@@ -361,7 +362,7 @@ router.get('/auctions/:auctionId/form', async (req, res) => {
   }
 });
 
-router.put('/auctions/:auctionId/form', logoUpload.single('logo'), async (req, res) => {
+router.put('/auctions/:auctionId/form', logoUpload.any(), async (req, res) => {
   const auctionId = req.params.auctionId;
   try {
     const { data: auction } = await supabase.from('auctions').select('id, name').eq('id', auctionId).maybeSingle();
@@ -369,7 +370,7 @@ router.put('/auctions/:auctionId/form', logoUpload.single('logo'), async (req, r
 
     const { data: existingForm } = await supabase
       .from('registration_forms')
-      .select('id, logo_url')
+      .select('id, logo_url, questions')
       .eq('auction_id', auctionId)
       .maybeSingle();
 
@@ -382,7 +383,34 @@ router.put('/auctions/:auctionId/form', logoUpload.single('logo'), async (req, r
       return res.status(400).json({ error: 'Invalid questions payload' });
     }
 
+    const uploadedFiles = Array.isArray(req.files) ? req.files : [];
+    const logoUploadFile = uploadedFiles.find(f => f.fieldname === 'logo') || null;
+    const questionImageFiles = new Map();
+    uploadedFiles.forEach(f => {
+      if (f.fieldname?.startsWith('q_image_')) {
+        questionImageFiles.set(f.fieldname.slice(8), f);
+      }
+    });
+
     const sanitizedQuestions = sanitizeQuestions(questions);
+    for (const q of sanitizedQuestions) {
+      if (q.type === 'image_display' && questionImageFiles.has(q.id)) {
+        const imgFile = questionImageFiles.get(q.id);
+        q.imageUrl = await processFormQuestionImageToWebp(imgFile.buffer, auctionId, q.id);
+      }
+    }
+    const finalQuestions = sanitizedQuestions.filter(
+      q => q.type !== 'image_display' || q.imageUrl || q.label
+    );
+
+    const activeQuestionImgUrls = new Set(finalQuestions.map(q => q.imageUrl).filter(Boolean));
+    const obsoleteQuestionImgUrls = (Array.isArray(existingForm?.questions) ? existingForm.questions : [])
+      .map(q => q?.imageUrl)
+      .filter(url => url && !activeQuestionImgUrls.has(url));
+    if (obsoleteQuestionImgUrls.length > 0) {
+      await removeStorageUrls(obsoleteQuestionImgUrls);
+    }
+
     const title = String(req.body?.title || auction.name || auctionId).trim();
     const description = req.body?.description !== undefined ? String(req.body.description).trim() : '';
     const isOpen = req.body?.is_open === undefined ? true : String(req.body.is_open) === 'true' || req.body.is_open === true;
@@ -393,8 +421,8 @@ router.put('/auctions/:auctionId/form', logoUpload.single('logo'), async (req, r
     if (req.body?.removeLogo === 'true' || req.body?.removeLogo === true) {
       if (logoUrl) await removeStorageUrls([logoUrl]);
       logoUrl = null;
-    } else if (req.file) {
-      const uploadedLogoUrl = await processFormLogoToWebp(req.file.buffer, auctionId);
+    } else if (logoUploadFile) {
+      const uploadedLogoUrl = await processFormLogoToWebp(logoUploadFile.buffer, auctionId);
       if (logoUrl && logoUrl !== uploadedLogoUrl) {
         await removeStorageUrls([logoUrl]);
       }
@@ -409,7 +437,7 @@ router.put('/auctions/:auctionId/form', logoUpload.single('logo'), async (req, r
       is_open: isOpen,
       default_base_price: Number.isFinite(defaultBasePrice) && defaultBasePrice >= 0 ? defaultBasePrice : 1000,
       default_category: defaultCategory,
-      questions: sanitizedQuestions,
+      questions: finalQuestions,
       updated_at: new Date().toISOString(),
     };
 

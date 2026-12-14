@@ -161,23 +161,54 @@ export async function processFormLogoToWebp(buffer, auctionId) {
   return uploadWebpBuffer(storagePath, webpBuffer);
 }
 
+/**
+ * Compresses question attachment images (e.g. QR codes, posters) to crisp WebP without cropping.
+ */
+export async function processFormQuestionImageToWebp(buffer, auctionId, questionId) {
+  const uniqueId = `${Date.now()}-${Math.round(Math.random() * 1e9)}`;
+  const safeField = String(questionId || 'q').replace(/[^a-zA-Z0-9_-]/g, '');
+  const storagePath = `${auctionId}/forms/q-${safeField}-${uniqueId}.webp`;
+
+  const webpBuffer = await sharp(buffer)
+    .rotate()
+    .resize(1200, 1200, { fit: 'inside', withoutEnlargement: true })
+    .webp({ quality: 88 })
+    .toBuffer();
+
+  return uploadWebpBuffer(storagePath, webpBuffer);
+}
+
 export function sanitizeQuestions(questions) {
   if (!Array.isArray(questions)) return [];
-  const validTypes = new Set(['short_text', 'multiple_choice', 'checkbox', 'dropdown', 'file_upload']);
+  const validTypes = new Set([
+    'short_text',
+    'multiple_choice',
+    'checkbox',
+    'dropdown',
+    'file_upload',
+    'image_display',
+  ]);
   const validMapTo = new Set(['name', 'role', 'age', 'category', 'country', 'mobile', 'player_image', 'none']);
 
   return questions
-    .filter(q => q && typeof q === 'object' && String(q.label || '').trim())
-    .map((q, idx) => ({
-      id: String(q.id || `q_${Date.now()}_${idx}`).trim(),
-      label: String(q.label).trim(),
-      type: validTypes.has(q.type) ? q.type : 'short_text',
-      required: Boolean(q.required),
-      options: Array.isArray(q.options)
-        ? q.options.map(o => String(o || '').trim()).filter(Boolean)
-        : [],
-      mapTo: validMapTo.has(q.mapTo) ? q.mapTo : 'none',
-    }));
+    .filter(q => q && typeof q === 'object' && (String(q.label || '').trim() || q.type === 'image_display'))
+    .map((q, idx) => {
+      const type = validTypes.has(q.type) ? q.type : 'short_text';
+      const isDisplay = type === 'image_display';
+      return {
+        id: String(q.id || `q_${Date.now()}_${idx}`).trim(),
+        label: String(q.label || '').trim(),
+        type,
+        required: isDisplay ? false : Boolean(q.required),
+        options: isDisplay
+          ? []
+          : Array.isArray(q.options)
+            ? q.options.map(o => String(o || '').trim()).filter(Boolean)
+            : [],
+        mapTo: isDisplay ? 'none' : (validMapTo.has(q.mapTo) ? q.mapTo : 'none'),
+        imageUrl: isDisplay && q.imageUrl ? String(q.imageUrl).trim() : null,
+      };
+    });
 }
 
 export async function getNextSerialNumber(auctionId) {
@@ -558,9 +589,16 @@ export async function purgeFormFields({ auctionId, fieldIds = [], removeFromForm
   const deletedStorageFiles = await removeStorageUrls(storageUrlsToDelete);
 
   let removedQuestions = 0;
+  const questionImagesToDelete = [];
   if (removeFromForm && formRow && Array.isArray(formRow.questions)) {
     const beforeCount = formRow.questions.length;
-    const filteredQuestions = formRow.questions.filter(q => !targetIds.has(String(q.id)));
+    const filteredQuestions = formRow.questions.filter(q => {
+      if (targetIds.has(String(q.id))) {
+        if (q.imageUrl) questionImagesToDelete.push(q.imageUrl);
+        return false;
+      }
+      return true;
+    });
     removedQuestions = beforeCount - filteredQuestions.length;
     if (removedQuestions > 0) {
       await supabase
@@ -570,7 +608,11 @@ export async function purgeFormFields({ auctionId, fieldIds = [], removeFromForm
     }
   }
 
-  return { cleanedSubmissions, deletedStorageFiles, removedQuestions };
+  const deletedQuestionImages = questionImagesToDelete.length > 0
+    ? await removeStorageUrls(questionImagesToDelete)
+    : 0;
+
+  return { cleanedSubmissions, deletedStorageFiles: deletedStorageFiles + deletedQuestionImages, removedQuestions };
 }
 
 export async function listAuctionRequestsWithDuplicates(auctionId) {
@@ -631,10 +673,15 @@ export async function cleanupAuctionRequestsOnReset(auctionId, { includeForm = f
   if (includeForm) {
     const { data: formRow } = await supabase
       .from('registration_forms')
-      .select('logo_url')
+      .select('logo_url, questions')
       .eq('auction_id', auctionId)
       .maybeSingle();
     if (formRow?.logo_url) urls.push(formRow.logo_url);
+    if (Array.isArray(formRow?.questions)) {
+      formRow.questions.forEach(q => {
+        if (q?.imageUrl) urls.push(q.imageUrl);
+      });
+    }
   }
 
   await removeStorageUrls(urls);

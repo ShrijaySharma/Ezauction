@@ -302,6 +302,9 @@ router.post('/register', regUpload.any(), async (req, res) => {
 
     for (const q of questions) {
       const qId = String(q.id);
+      if (q.type === 'image_display') {
+        continue;
+      }
       const uploadedFile = filesByField.get(qId);
 
       if (q.type === 'file_upload') {
