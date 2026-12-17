@@ -625,7 +625,7 @@ export async function listAuctionRequestsWithDuplicates(auctionId) {
       .order('id', { ascending: false }),
     supabase
       .from('registration_forms')
-      .select('id, title, is_open, default_base_price, default_category, questions')
+      .select('id, title, description, logo_url, is_open, default_base_price, default_category, questions')
       .eq('auction_id', auctionId)
       .maybeSingle(),
   ]);

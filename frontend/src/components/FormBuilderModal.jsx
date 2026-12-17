@@ -59,6 +59,7 @@ export default function FormBuilderModal({ auction, onClose, onToast }) {
   const [purging, setPurging] = useState(false);
 
   const shareUrl = `${window.location.origin}/auction/${auction.id}/register`;
+  const sheetShareUrl = `${window.location.origin}/auction/${auction.id}/registrations`;
 
   const loadForm = async () => {
     setLoading(true);
@@ -250,6 +251,11 @@ export default function FormBuilderModal({ auction, onClose, onToast }) {
     onToast?.('Form link copied');
   };
 
+  const handleCopySheetUrl = () => {
+    navigator.clipboard.writeText(sheetShareUrl);
+    onToast?.('Management sheet link copied');
+  };
+
   const togglePurgeId = (id) => {
     setSelectedPurgeIds(prev =>
       prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]
@@ -351,32 +357,62 @@ export default function FormBuilderModal({ auction, onClose, onToast }) {
           ) : activeTab === 'builder' ? (
             <>
               <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5 custom-scrollbar">
-                {/* Shareable Link Bar */}
-                <div className="bg-slate-950/80 border border-slate-800 rounded-xl p-3 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div className="min-w-0 flex-1">
-                    <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1">
-                      Player Registration Link
+                {/* Shareable Links Bar */}
+                <div className="bg-slate-950/80 border border-slate-800 rounded-xl p-3 sm:p-4 space-y-3">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                    <div className="min-w-0 flex-1">
+                      <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-0.5">
+                        Player Registration Link
+                      </div>
+                      <div className="text-xs font-mono text-emerald-400 truncate">{shareUrl}</div>
                     </div>
-                    <div className="text-xs font-mono text-emerald-400 truncate">{shareUrl}</div>
-                  </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    <button
-                      type="button"
-                      onClick={handleCopyShareUrl}
-                      className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-emerald-400 border border-slate-700 rounded-lg text-xs font-semibold transition"
-                    >
-                      Copy Link
-                    </button>
-                    {isSaved && (
-                      <a
-                        href={`/auction/${auction.id}/register`}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="px-3 py-1.5 bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/30 rounded-lg text-xs font-semibold transition"
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={handleCopyShareUrl}
+                        className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-emerald-400 border border-slate-700 rounded-lg text-xs font-semibold transition"
                       >
-                        Open Form
-                      </a>
-                    )}
+                        Copy Form Link
+                      </button>
+                      {isSaved && (
+                        <a
+                          href={`/auction/${auction.id}/register`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="px-3 py-1.5 bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/30 rounded-lg text-xs font-semibold transition"
+                        >
+                          Open Form
+                        </a>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="pt-2.5 border-t border-slate-800/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                    <div className="min-w-0 flex-1">
+                      <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-0.5">
+                        Management Live Sheet Link
+                      </div>
+                      <div className="text-xs font-mono text-amber-300 truncate">{sheetShareUrl}</div>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={handleCopySheetUrl}
+                        className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-700 rounded-lg text-xs font-semibold transition"
+                      >
+                        Copy Sheet Link
+                      </button>
+                      {isSaved && (
+                        <a
+                          href={`/auction/${auction.id}/registrations`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="px-3 py-1.5 bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 rounded-lg text-xs font-semibold transition"
+                        >
+                          Open Sheet
+                        </a>
+                      )}
+                    </div>
                   </div>
                 </div>
 

@@ -6,6 +6,7 @@ import {
   normalizeMobile,
   processPlayerAvatarToWebp,
   processExtraImageToWebp,
+  listAuctionRequestsWithDuplicates,
 } from '../utils/registrationHelpers.js';
 
 const router = express.Router({ mergeParams: true });
@@ -223,6 +224,31 @@ router.get('/registration-form', async (req, res) => {
     });
   } catch (err) {
     console.error('Error loading public registration form:', err);
+    res.status(500).json({ error: 'Database error' });
+  }
+});
+
+router.get('/registration-responses', async (req, res) => {
+  try {
+    const auctionId = getAuctionId(req);
+    const { data: auction, error: aucErr } = await supabase
+      .from('auctions')
+      .select('id, name, status')
+      .eq('id', auctionId)
+      .maybeSingle();
+
+    if (aucErr) throw aucErr;
+    if (!auction) return res.status(404).json({ error: 'Auction not found' });
+
+    const data = await listAuctionRequestsWithDuplicates(auctionId);
+    res.set('Cache-Control', 'no-store');
+    res.json({
+      auction,
+      form: data.form,
+      requests: data.requests || [],
+    });
+  } catch (err) {
+    console.error('Error loading public registration responses:', err);
     res.status(500).json({ error: 'Database error' });
   }
 });

@@ -57,13 +57,13 @@ export function RequestsListView({
       else if (r.status === 'ACCEPTED') accepted += 1;
       else if (r.status === 'REJECTED') rejected += 1;
     });
-    return { pending, accepted, rejected };
+    return { all: requests.length, pending, accepted, rejected };
   }, [requests]);
 
   const filteredRequests = useMemo(() => {
     const q = search.trim().toLowerCase();
     return requests.filter(r => {
-      if (r.status !== activeTab) return false;
+      if (activeTab !== 'ALL' && r.status !== activeTab) return false;
       if (!q) return true;
       return (
         (r.mapped_name || '').toLowerCase().includes(q) ||
@@ -179,6 +179,7 @@ export function RequestsListView({
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-gray-700/70 shrink-0">
         <div className="flex flex-wrap gap-1.5">
           {[
+            { key: 'ALL', label: `All (${counts.all})` },
             { key: 'PENDING', label: `Pending (${counts.pending})` },
             { key: 'ACCEPTED', label: `Accepted (${counts.accepted})` },
             { key: 'REJECTED', label: `Rejected (${counts.rejected})` },
@@ -258,6 +259,16 @@ export function RequestsListView({
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <h4 className="text-sm sm:text-base font-bold text-white truncate">{req.mapped_name}</h4>
+                    {activeTab === 'ALL' && (
+                      <span className={`px-2 py-0.5 rounded border text-[10px] font-bold uppercase tracking-wider ${req.status === 'ACCEPTED'
+                        ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+                        : req.status === 'REJECTED'
+                          ? 'bg-red-500/15 border-red-500/40 text-red-300'
+                          : 'bg-amber-500/15 border-amber-500/40 text-amber-300'
+                        }`}>
+                        {req.status}
+                      </span>
+                    )}
                     {req.is_duplicate_mobile && (
                       <span className="px-2 py-0.5 rounded bg-amber-500/15 border border-amber-500/40 text-amber-300 text-[10px] font-bold uppercase tracking-wider">
                         Duplicate Mobile

@@ -77,3 +77,10 @@ export const submitPublicRegistration = async (auctionId, formData) => {
     return data;
 };
 
+export const getPublicRegistrationResponses = async (auctionId) => {
+    const res = await fetch(getAuctionApiUrl('/public/registration-responses', auctionId));
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'Failed to load registrations');
+    return data;
+};
+
