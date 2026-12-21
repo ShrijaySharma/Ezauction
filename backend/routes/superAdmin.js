@@ -236,6 +236,26 @@ router.post('/auctions/:auctionId/reset', async (req, res) => {
     await supabase.from('teams').delete().eq('auction_id', auctionId);
     await cleanupAuctionRequestsOnReset(auctionId, { includeForm: false });
 
+    // 5. Clear stale category queue progress while keeping broadcast theme config
+    const { data: aucCfgRow } = await supabase
+      .from('auctions')
+      .select('broadcast_config')
+      .eq('id', auctionId)
+      .maybeSingle();
+    if (aucCfgRow?.broadcast_config) {
+      await supabase
+        .from('auctions')
+        .update({
+          broadcast_config: {
+            ...aucCfgRow.broadcast_config,
+            category_queue: null,
+            category_slot_index: 0,
+            category_slot_served: 0,
+          },
+        })
+        .eq('id', auctionId);
+    }
+
     clearAdminAnonymousBid(auctionId);
     resetTradingWindowState(auctionId);
     clearCachedCurrentPlayer(auctionId);

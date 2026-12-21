@@ -195,6 +195,63 @@ router.post('/enforce-max-bid', async (req, res) => {
 
 // ─── Category-Wise Auction Helpers & Endpoints ──────────────────────────────
 
+const broadcastConfigWriteQueues = new Map();
+
+function serializeBroadcastConfigWrite(auctionId, fn) {
+  const key = String(auctionId);
+  const prev = broadcastConfigWriteQueues.get(key) || Promise.resolve();
+  const next = prev.then(fn, fn);
+  broadcastConfigWriteQueues.set(key, next.catch(() => {}));
+  return next;
+}
+
+function resolveActiveCategorySlot(categoryQueue, startIndex, startServed, pendingList) {
+  if (!Array.isArray(categoryQueue) || categoryQueue.length === 0) {
+    return { categoryFilter: null, activeCategory: null, activeSlotIndex: 0, slotServed: 0, slotAdvanced: false };
+  }
+
+  let activeSlotIndex = Math.max(0, startIndex || 0);
+  let slotServed = Math.max(0, startServed || 0);
+  let slotAdvanced = false;
+  let categoryFilter = null;
+  let activeCategory = null;
+
+  while (activeSlotIndex < categoryQueue.length) {
+    const slot = categoryQueue[activeSlotIndex];
+    if (!slot || !slot.category) {
+      activeSlotIndex++;
+      slotServed = 0;
+      slotAdvanced = true;
+      continue;
+    }
+
+    const slotCount = parseInt(slot.count) || 0;
+    if (slotCount > 0 && slotServed >= slotCount) {
+      activeSlotIndex++;
+      slotServed = 0;
+      slotAdvanced = true;
+      continue;
+    }
+
+    const targetCat = slot.category.trim().toLowerCase();
+    const hasRemaining = pendingList.some(
+      p => p.category && p.category.trim().toLowerCase() === targetCat
+    );
+    if (!hasRemaining) {
+      activeSlotIndex++;
+      slotServed = 0;
+      slotAdvanced = true;
+      continue;
+    }
+
+    categoryFilter = { category: slot.category };
+    activeCategory = slot.category;
+    break;
+  }
+
+  return { categoryFilter, activeCategory, activeSlotIndex, slotServed, slotAdvanced };
+}
+
 async function getCategoryQueueData(auctionId) {
   let state = getAuctionState(auctionId);
   if (state?.category_queue !== undefined && state?.category_queue !== null) {
@@ -217,31 +274,44 @@ async function getCategoryQueueData(auctionId) {
   };
 }
 
-async function updateCategoryQueueData(auctionId, { queue, slotIndex, slotServed }) {
-  const { data: existing } = await supabase
-    .from('auctions')
-    .select('broadcast_config')
-    .eq('id', auctionId)
-    .maybeSingle();
-  const current = existing?.broadcast_config || {};
-  const updated = {
-    ...current,
-    category_queue: queue !== undefined ? queue : (current.category_queue ?? null),
-    category_slot_index: slotIndex !== undefined ? slotIndex : (current.category_slot_index ?? 0),
-    category_slot_served: slotServed !== undefined ? slotServed : (current.category_slot_served ?? 0)
-  };
-  await supabase
-    .from('auctions')
-    .update({ broadcast_config: updated })
-    .eq('id', auctionId);
-
-  // Keep in-memory cache synchronized immediately
+function applyCategoryQueueCache(auctionId, { queue, slotIndex, slotServed }) {
   const state = getAuctionState(auctionId);
-  if (state) {
-    if (queue !== undefined) state.category_queue = queue;
-    if (slotIndex !== undefined) state.category_slot_index = slotIndex;
-    if (slotServed !== undefined) state.category_slot_served = slotServed;
-  }
+  if (!state) return;
+  if (queue !== undefined) state.category_queue = queue;
+  if (slotIndex !== undefined) state.category_slot_index = slotIndex;
+  if (slotServed !== undefined) state.category_slot_served = slotServed;
+  state.broadcast_config = {
+    ...(state.broadcast_config || {}),
+    ...(queue !== undefined ? { category_queue: queue } : {}),
+    ...(slotIndex !== undefined ? { category_slot_index: slotIndex } : {}),
+    ...(slotServed !== undefined ? { category_slot_served: slotServed } : {}),
+  };
+}
+
+async function updateCategoryQueueData(auctionId, { queue, slotIndex, slotServed }) {
+  // Keep in-memory cache synchronized immediately before awaiting DB write
+  applyCategoryQueueCache(auctionId, { queue, slotIndex, slotServed });
+
+  return serializeBroadcastConfigWrite(auctionId, async () => {
+    const { data: existing } = await supabase
+      .from('auctions')
+      .select('broadcast_config')
+      .eq('id', auctionId)
+      .maybeSingle();
+    const current = existing?.broadcast_config || {};
+    const updated = {
+      ...current,
+      category_queue: queue !== undefined ? queue : (current.category_queue ?? null),
+      category_slot_index: slotIndex !== undefined ? slotIndex : (current.category_slot_index ?? 0),
+      category_slot_served: slotServed !== undefined ? slotServed : (current.category_slot_served ?? 0)
+    };
+    const { error } = await supabase
+      .from('auctions')
+      .update({ broadcast_config: updated })
+      .eq('id', auctionId);
+    if (error) throw error;
+    applyCategoryQueueCache(auctionId, { queue, slotIndex, slotServed });
+  });
 }
 
 // GET /admin/category-queue — returns current queue, slot index, served count, categories and counts
@@ -449,7 +519,9 @@ router.delete('/players-all', async (req, res) => {
     clearCachedCurrentPlayer(auctionId);
     clearPendingPlayersCache(auctionId);  // All players deleted — pending cache is fully stale
     clearTeamBudgetCache(auctionId);      // Teams deleted — budget cache also stale
+    await updateCategoryQueueData(auctionId, { queue: null, slotIndex: 0, slotServed: 0 });
     await refreshAuctionState(auctionId); // Sync Cache
+    io.emit('category-queue-updated', { queue: [], slotIndex: 0, slotServed: 0 });
     io.emit('all-players-deleted');
     io.emit('team-deleted');
     res.json({ success: true, message: 'All data deleted permanently' });
@@ -514,6 +586,7 @@ router.post('/load-player', async (req, res) => {
       await refreshAuctionState(auctionId);
       stateForLoad = getAuctionState(auctionId);
     }
+    const prevCurrentPlayerId = stateForLoad?.current_player_id ?? null;
     const loadPayload = {
       current_player_id: numericPlayerId,
       status: 'LIVE',
@@ -538,6 +611,49 @@ router.post('/load-player', async (req, res) => {
     }
 
     await refreshAuctionState(auctionId); // Sync Cache
+
+    // Track manual player load against active category queue slot so Slot 1 counts accurately (no off-by-one)
+    const refreshedState = getAuctionState(auctionId);
+    const activeQueue = refreshedState?.category_queue;
+    if (Array.isArray(activeQueue) && activeQueue.length > 0 && Number(prevCurrentPlayerId) !== Number(numericPlayerId)) {
+      let slotIdx = Math.max(0, refreshedState.category_slot_index ?? 0);
+      let served = Math.max(0, refreshedState.category_slot_served ?? 0);
+      let queueChanged = false;
+
+      while (slotIdx < activeQueue.length) {
+        const slot = activeQueue[slotIdx];
+        if (!slot || !slot.category) {
+          slotIdx++;
+          served = 0;
+          queueChanged = true;
+          continue;
+        }
+        const slotCount = parseInt(slot.count) || 0;
+        if (slotCount > 0 && served >= slotCount) {
+          slotIdx++;
+          served = 0;
+          queueChanged = true;
+          continue;
+        }
+        break;
+      }
+
+      const activeSlot = activeQueue[slotIdx];
+      const loadedCat = player.category ? String(player.category).trim().toLowerCase() : '';
+      if (activeSlot && loadedCat && loadedCat === String(activeSlot.category).trim().toLowerCase()) {
+        served += 1;
+        queueChanged = true;
+      }
+
+      if (queueChanged) {
+        await updateCategoryQueueData(auctionId, { slotIndex: slotIdx, slotServed: served });
+        io.emit('category-slot-changed', {
+          slotIndex: slotIdx,
+          category: activeQueue[slotIdx]?.category || null,
+          slotServed: served
+        });
+      }
+    }
 
     // 3. Clear bids for this player
     let deleteBidsQuery = supabase
@@ -987,38 +1103,14 @@ function scheduleNextPlayerLoad({
 
       const pendingList = allPendingPlayers;
 
-      // Category queue logic (uses snapshotted in-memory values)
-      let categoryFilter = null;
-      let activeCategory = null;
-      let activeSlotIndex = slotIndexSnap;
-      let slotServed = slotServedSnap;
-
-      if (categoryQueueSnap && Array.isArray(categoryQueueSnap) && categoryQueueSnap.length > 0) {
-        let slotAdvanced = false;
-
-        while (activeSlotIndex < categoryQueueSnap.length) {
-          const slot = categoryQueueSnap[activeSlotIndex];
-          if (!slot || !slot.category) { activeSlotIndex++; slotServed = 0; slotAdvanced = true; continue; }
-
-          const slotCount = parseInt(slot.count) || 0;
-          if (slotCount > 0 && slotServed >= slotCount) { activeSlotIndex++; slotServed = 0; slotAdvanced = true; continue; }
-
-          const targetCat = slot.category.trim().toLowerCase();
-          const hasRemaining = pendingList.some(p => p.category && p.category.trim().toLowerCase() === targetCat);
-          if (!hasRemaining) { activeSlotIndex++; slotServed = 0; slotAdvanced = true; continue; }
-
-          categoryFilter = { category: slot.category };
-          activeCategory = slot.category;
-          break;
-        }
-
-        if (slotAdvanced || activeSlotIndex !== slotIndexSnap) {
-          updateCategoryQueueData(auctionId, { slotIndex: activeSlotIndex, slotServed }).catch(e =>
-            console.error(`[${logTag}] category slot update error:`, e)
-          );
-          io.emit('category-slot-changed', { slotIndex: activeSlotIndex, category: activeCategory, slotServed });
-        }
-      }
+      // Category queue logic (uses snapshotted in-memory values, deterministic & race-free)
+      const {
+        categoryFilter,
+        activeCategory,
+        activeSlotIndex,
+        slotServed,
+        slotAdvanced
+      } = resolveActiveCategorySlot(categoryQueueSnap, slotIndexSnap, slotServedSnap, pendingList);
 
       let nextPlayer = pendingList.length > 0 ? pickNextPlayer(pendingList, sequentialBaseline, categoryFilter) : null;
       if (!nextPlayer && pendingList.length > 0) nextPlayer = pendingList[0];
@@ -1041,23 +1133,34 @@ function scheduleNextPlayerLoad({
           nextStateUpdate.sequential_last_serial = nextPlayer.serial_number;
         }
 
-        // Wait for dbWrites alongside auction_state update so OwnerDashboard's
-        // player-loaded refetch never observes pre-sale DB state.
-        await Promise.all([
+        const hasQueueProgressUpdate = Boolean(categoryFilter || slotAdvanced);
+        const finalSlotServed = categoryFilter ? (slotServed + 1) : slotServed;
+
+        // Wait for dbWrites + auction_state + category progress BEFORE emitting socket events
+        // so clients and cache never observe stale queue progress.
+        const persistOps = [
           supabase.from('auction_state').update(nextStateUpdate).eq('auction_id', auctionId),
           supabase.from('bids').delete().eq('player_id', nextPlayer.id).eq('auction_id', auctionId),
           dbWritesPending
-        ]);
+        ];
+        if (hasQueueProgressUpdate) {
+          persistOps.push(
+            updateCategoryQueueData(auctionId, { slotIndex: activeSlotIndex, slotServed: finalSlotServed })
+          );
+        }
+        await Promise.all(persistOps);
 
         clearAdminAnonymousBid(auctionId);
-        refreshAuctionState(auctionId).catch(e => console.error(`[${logTag}] refreshAuctionState error:`, e));
+        if (!currentState) {
+          await refreshAuctionState(auctionId).catch(e => console.error(`[${logTag}] refreshAuctionState error:`, e));
+        }
 
-        if (categoryFilter) {
-          const newServed = slotServed + 1;
-          updateCategoryQueueData(auctionId, { slotIndex: activeSlotIndex, slotServed: newServed }).catch(e =>
-            console.error(`[${logTag}] category served update error:`, e)
-          );
-          io.emit('category-slot-changed', { slotIndex: activeSlotIndex, category: activeCategory, slotServed: newServed });
+        if (hasQueueProgressUpdate) {
+          io.emit('category-slot-changed', {
+            slotIndex: activeSlotIndex,
+            category: activeCategory,
+            slotServed: finalSlotServed
+          });
         }
 
         console.log(`[${logTag}] Auto-loaded next player:`, nextPlayer.name);
@@ -1069,16 +1172,27 @@ function scheduleNextPlayerLoad({
           currentState.status = 'STOPPED';
         }
 
-        await Promise.all([
+        const endOps = [
           supabase.from('auction_state').update({
             current_player_id: null,
             status: 'STOPPED',
             updated_at: new Date()
           }).eq('auction_id', auctionId),
           dbWritesPending
-        ]);
+        ];
+        if (slotAdvanced) {
+          endOps.push(
+            updateCategoryQueueData(auctionId, { slotIndex: activeSlotIndex, slotServed })
+          );
+        }
+        await Promise.all(endOps);
 
-        refreshAuctionState(auctionId).catch(e => console.error(`[${logTag}] refreshAuctionState error:`, e));
+        if (!currentState) {
+          await refreshAuctionState(auctionId).catch(e => console.error(`[${logTag}] refreshAuctionState error:`, e));
+        }
+        if (slotAdvanced) {
+          io.emit('category-slot-changed', { slotIndex: activeSlotIndex, category: activeCategory, slotServed });
+        }
         io.emit('player-loaded', { player: null });
       }
     } catch (asyncErr) {
@@ -3391,26 +3505,30 @@ router.patch('/broadcast-config', async (req, res) => {
       return res.status(400).json({ error: 'topPlayersCount must be 5 or 10' });
     }
 
-    // Fetch existing config so we do a proper merge (don't overwrite unset fields)
-    const { data: existing, error: fetchErr } = await supabase
-      .from('auctions')
-      .select('broadcast_config')
-      .eq('id', auctionId)
-      .maybeSingle();
-    if (fetchErr) throw fetchErr;
+    // Fetch existing config via serialized queue so category_queue / other keys are never clobbered
+    const merged = await serializeBroadcastConfigWrite(auctionId, async () => {
+      const { data: existing, error: fetchErr } = await supabase
+        .from('auctions')
+        .select('broadcast_config')
+        .eq('id', auctionId)
+        .maybeSingle();
+      if (fetchErr) throw fetchErr;
 
-    const current = (existing && existing.broadcast_config) || {};
-    const merged  = {
-      theme: theme || current.theme || 'black_gold',
-      hostDisplayMode: hostDisplayMode || current.hostDisplayMode || 'main',
-      topPlayersCount: topPlayersCount !== undefined ? Number(topPlayersCount) : (current.topPlayersCount || 10),
-    };
+      const current = (existing && existing.broadcast_config) || {};
+      const nextCfg = {
+        ...current,
+        theme: theme || current.theme || 'black_gold',
+        hostDisplayMode: hostDisplayMode || current.hostDisplayMode || 'main',
+        topPlayersCount: topPlayersCount !== undefined ? Number(topPlayersCount) : (current.topPlayersCount || 10),
+      };
 
-    const { error: updateErr } = await supabase
-      .from('auctions')
-      .update({ broadcast_config: merged })
-      .eq('id', auctionId);
-    if (updateErr) throw updateErr;
+      const { error: updateErr } = await supabase
+        .from('auctions')
+        .update({ broadcast_config: nextCfg })
+        .eq('id', auctionId);
+      if (updateErr) throw updateErr;
+      return nextCfg;
+    });
 
     // Keep in-memory cache in sync
     const cachedState = getAuctionState(auctionId);
