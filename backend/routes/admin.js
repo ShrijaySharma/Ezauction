@@ -215,6 +215,7 @@ function resolveActiveCategorySlot(categoryQueue, startIndex, startServed, pendi
   let slotAdvanced = false;
   let categoryFilter = null;
   let activeCategory = null;
+  const hasAnyFreshInAuction = pendingList.some(p => !p.was_unsold || p.was_unsold === 0);
 
   while (activeSlotIndex < categoryQueue.length) {
     const slot = categoryQueue[activeSlotIndex];
@@ -234,9 +235,19 @@ function resolveActiveCategorySlot(categoryQueue, startIndex, startServed, pendi
     }
 
     const targetCat = slot.category.trim().toLowerCase();
-    const hasRemaining = pendingList.some(
-      p => p.category && p.category.trim().toLowerCase() === targetCat
-    );
+    // Never repeat UNSOLD players inside a category slot while fresh players remain in the auction,
+    // and never loop infinitely on UNSOLD players in an "All" (slotCount === 0) round.
+    const requireFresh = slotCount === 0 || hasAnyFreshInAuction;
+    const hasRemaining = requireFresh
+      ? pendingList.some(
+          p =>
+            p.category &&
+            p.category.trim().toLowerCase() === targetCat &&
+            (!p.was_unsold || p.was_unsold === 0)
+        )
+      : pendingList.some(
+          p => p.category && p.category.trim().toLowerCase() === targetCat
+        );
     if (!hasRemaining) {
       activeSlotIndex++;
       slotServed = 0;
@@ -1084,7 +1095,6 @@ function scheduleNextPlayerLoad({
             .from('players')
             .select('*')
             .in('status', ['AVAILABLE', 'UNSOLD'])
-            .neq('id', playerId)
             .eq('auction_id', auctionId)
             .order('was_unsold', { ascending: true }),
           dbWrites
@@ -1097,8 +1107,18 @@ function scheduleNextPlayerLoad({
           io.emit('player-loaded', { player: null });
           return;
         }
-        allPendingPlayers = data || [];
-        setPendingPlayersCacheIfVersion(auctionId, allPendingPlayers, cacheVersion);
+        const rawPending = data || [];
+        let normalizedCacheList;
+        if (status === 'SOLD') {
+          normalizedCacheList = rawPending.filter(p => Number(p.id) !== Number(playerId));
+        } else {
+          normalizedCacheList = rawPending.map(p =>
+            Number(p.id) === Number(playerId) ? { ...p, status: 'UNSOLD', was_unsold: 1 } : p
+          );
+          normalizedCacheList.sort((a, b) => (a.was_unsold ? 1 : 0) - (b.was_unsold ? 1 : 0));
+        }
+        setPendingPlayersCacheIfVersion(auctionId, normalizedCacheList, cacheVersion);
+        allPendingPlayers = normalizedCacheList.filter(p => Number(p.id) !== Number(playerId));
       }
 
       const pendingList = allPendingPlayers;
