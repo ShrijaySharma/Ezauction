@@ -137,7 +137,7 @@ export default function ThemeBlueBrush({
                 <div className="animate-team-bounce flex flex-col items-center gap-2 lg:gap-3 bg-gradient-to-r from-blue-500/15 via-blue-500/10 to-blue-500/5 border-2 border-[#0047CC] px-4 py-4 lg:px-5 lg:py-5 rounded-xl lg:rounded-2xl w-full shadow-[0_4px_25px_rgba(0,71,204,0.18)]">
                   {winningTeam?.logo ? (
                     <img src={getImageUrl(winningTeam.logo)} alt={highestBid.team_name}
-                      className="w-24 h-24 sm:w-28 sm:h-28 lg:w-[clamp(110px,22vh,250px)] lg:h-[clamp(110px,22vh,250px)] rounded-xl object-contain p-0.5 border-2 border-[#0047CC] shadow-md shrink-0 bg-white"
+                      className="h-24 sm:h-28 lg:h-[clamp(110px,22vh,250px)] w-auto max-w-full object-contain drop-shadow-lg shrink-0"
                       onError={e => { e.target.style.display = 'none'; }} />
                   ) : (
                     <div className="w-24 h-24 sm:w-28 sm:h-28 lg:w-[clamp(110px,22vh,250px)] lg:h-[clamp(110px,22vh,250px)] rounded-xl flex items-center justify-center font-black text-5xl lg:text-7xl text-white bg-[#0047CC] shrink-0 shadow-md">

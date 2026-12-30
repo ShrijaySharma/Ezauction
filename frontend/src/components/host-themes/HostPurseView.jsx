@@ -118,8 +118,7 @@ export default function HostPurseView({ teamPurses, playerStats = { sold: 0, uns
                   <div className="flex items-center gap-3">
                     {team.logo ? (
                       <img src={getImageUrl(team.logo)} alt={team.name}
-                        className="w-20 h-20 xl:w-24 xl:h-24 rounded-2xl object-contain shadow-lg shrink-0"
-                        style={{ border: `2px solid ${tk.accent}50` }}
+                        className="w-20 h-20 xl:w-24 xl:h-24 rounded-2xl object-contain shrink-0"
                         onError={e => { e.target.style.display = 'none'; }} />
                     ) : (
                       <div className="w-20 h-20 xl:w-24 xl:h-24 rounded-2xl shrink-0 flex items-center justify-center font-black text-4xl shadow-lg"

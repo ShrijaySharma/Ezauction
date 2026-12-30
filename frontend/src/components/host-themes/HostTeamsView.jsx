@@ -96,7 +96,6 @@ export default function HostTeamsView({ teamPurses, themeKey, getImageUrl }) {
                 {team.logo ? (
                   <img src={getImageUrl(team.logo)} alt={team.name}
                     className="w-14 h-14 xl:w-16 xl:h-16 rounded-xl object-contain shrink-0"
-                    style={{ border: `1.5px solid ${isActive ? tk.accent : 'rgba(255,255,255,0.1)'}` }}
                     onError={e => { e.target.style.display = 'none'; }} />
                 ) : (
                   <div className="w-14 h-14 xl:w-16 xl:h-16 rounded-xl shrink-0 flex items-center justify-center font-black"
@@ -126,8 +125,7 @@ export default function HostTeamsView({ teamPurses, themeKey, getImageUrl }) {
             <div className="flex items-center gap-4 px-6 py-4">
               {displayTeam.logo ? (
                 <img src={getImageUrl(displayTeam.logo)} alt={displayTeam.name}
-                  className="w-24 h-24 xl:w-28 xl:h-28 rounded-2xl object-contain shadow-xl"
-                  style={{ border: `2px solid ${tk.accent}60` }}
+                  className="w-24 h-24 xl:w-28 xl:h-28 rounded-2xl object-contain"
                   onError={e => { e.target.style.display = 'none'; }} />
               ) : (
                 <div className="w-24 h-24 xl:w-28 xl:h-28 rounded-2xl flex items-center justify-center font-black text-5xl"
