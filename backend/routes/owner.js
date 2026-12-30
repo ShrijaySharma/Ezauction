@@ -1,7 +1,8 @@
 import express from 'express';
 import { requireAuth, requireOwner } from '../middleware/auth.js';
 import { supabase } from '../supabaseClient.js';
-import { getAuctionState, getAdminAnonymousBid, clearAdminAnonymousBid, getCachedCurrentPlayer, setCachedCurrentPlayer } from '../auctionState.js';
+import { getAuctionState, getCachedCurrentPlayer, setCachedCurrentPlayer } from '../auctionState.js';
+import { ensureBidLedger, getLiveHighestBid, getTopBid, pushBid, persistEntry, removeEntry, isSaleInProgress, SALE_IN_PROGRESS_MESSAGE } from '../bidLedger.js';
 
 const router = express.Router({ mergeParams: true });
 
@@ -55,15 +56,7 @@ router.get('/current-info', async (req, res) => {
                     ? Promise.resolve({ data: cachedPlayer, error: null })
                     : supabase.from('players').select('*').eq('id', state.current_player_id).eq('auction_id', auctionId).single()
             );
-            promises.push(
-                supabase.from('bids')
-                    .select('*')
-                    .eq('player_id', state.current_player_id)
-                    .eq('auction_id', auctionId)
-                    .order('amount', { ascending: false })
-                    .limit(1)
-                    .maybeSingle()
-            );
+            promises.push(getLiveHighestBid(auctionId, state.current_player_id));
         }
 
         // Execute second batch
@@ -73,7 +66,7 @@ router.get('/current-info', async (req, res) => {
         const unsoldResult = results[1];
         const availableResult = results[2];
         const playerResult = state.current_player_id ? results[3] : null;
-        const bidResult = state.current_player_id ? results[4] : null;
+        const liveHighestBid = state.current_player_id ? results[4] : null;
 
         const stats = {
             sold: soldResult.count || 0,
@@ -90,41 +83,13 @@ router.get('/current-info', async (req, res) => {
         if (playerResult && playerResult.data) {
             player = playerResult.data;
             if (!cachedPlayer) setCachedCurrentPlayer(auctionId, player);
-            if (bidResult && bidResult.data) {
-                const b = bidResult.data;
-                // We need the team name for the highest bid. 
-                // Minimal impact to await here as it's a single likely-cached lookup, 
-                // but strictly we could have fetched all teams map earlier if we wanted 100% parallel.
-                const { data: bidTeam } = await supabase.from('teams').select('name').eq('id', b.team_id).eq('auction_id', auctionId).maybeSingle();
-
-                highestBid = {
-                    ...b,
-                    team_name: bidTeam ? bidTeam.name : null,
-                    team_id: b.team_id
-                };
-                currentBid = b.amount;
-                if (b.team_id === teamId) {
-                    committedAmount = b.amount;
-                }
+            if (liveHighestBid) {
+                highestBid = liveHighestBid;
+                currentBid = liveHighestBid.amount;
+                // Only this team's own leading bid is committed from its purse
+                if (liveHighestBid.team_id === teamId) committedAmount = liveHighestBid.amount;
             } else {
                 currentBid = player.base_price;
-            }
-
-            // Check running in-memory anonymous bid
-            const anonBid = getAdminAnonymousBid(auctionId);
-            if (anonBid.amount > 0 && anonBid.playerId === state.current_player_id) {
-                if (anonBid.amount > currentBid) {
-                    highestBid = {
-                        id: -1,
-                        player_id: state.current_player_id,
-                        team_id: null,
-                        amount: anonBid.amount,
-                        team_name: '',
-                        timestamp: new Date()
-                    };
-                    currentBid = anonBid.amount;
-                    committedAmount = 0; // Anonymous bid is not committed by this team
-                }
             }
         }
 
@@ -204,45 +169,52 @@ router.post('/bid', async (req, res) => {
         await previousLock;
 
         // 1. Get Auction State (Using In-Memory Cache)
-        const state = getAuctionState(auctionId);
+        let state = getAuctionState(auctionId);
         if (!state) return res.status(500).json({ error: 'Auction state error' });
 
         if (state.status !== 'LIVE') return res.status(400).json({ error: 'Auction is not live' });
         if (state.bidding_locked === 1) return res.status(400).json({ error: 'Bidding is locked' });
         if (!state.current_player_id) return res.status(400).json({ error: 'No player is currently being auctioned' });
+        if (isSaleInProgress(auctionId)) return res.status(409).json({ error: SALE_IN_PROGRESS_MESSAGE });
+        const playerId = state.current_player_id;
+        const cachedPlayer = getCachedCurrentPlayer(auctionId);
 
         // 2. Parallel Fetching: Team, Player, Current Bid, Sold Count
-        let qBid = supabase.from('bids').select('*').eq('player_id', state.current_player_id).order('amount', { ascending: false }).limit(1).maybeSingle();
         let qSold = supabase.from('players').select('id', { count: 'exact', head: true }).eq('sold_to_team', teamId).eq('status', 'SOLD');
-        qBid = qBid.eq('auction_id', auctionId);
         qSold = qSold.eq('auction_id', auctionId);
 
         const [
             teamResult,
             playerResult,
-            currentBidResult,
             soldCountResult
         ] = await Promise.all([
             // Team
             supabase.from('teams').select('budget, bidding_locked, name').eq('id', teamId).eq('auction_id', auctionId).single(),
             // Player
-            supabase.from('players').select('*').eq('id', state.current_player_id).eq('auction_id', auctionId).single(),
-            // Highest Bid
-            qBid,
+            cachedPlayer && Number(cachedPlayer.id) === Number(playerId)
+                ? Promise.resolve({ data: cachedPlayer, error: null })
+                : supabase.from('players').select('*').eq('id', playerId).eq('auction_id', auctionId).single(),
             // Sold Count
-            qSold
+            qSold,
+            // Highest bid is read from memory below; this only loads it after a restart
+            ensureBidLedger(auctionId, playerId)
         ]);
 
         const { data: team, error: teamError } = teamResult;
         const { data: player, error: playerError } = playerResult;
-        const { data: currentHighest, error: bidError } = currentBidResult; // bidError usually null with maybeSingle
         const { count: playersBought, error: countError } = soldCountResult;
 
-        // Include anonymous bid if active on this player
-        const anonBid = getAdminAnonymousBid(auctionId);
-        const anonAmount = (anonBid.amount > 0 && anonBid.playerId === state.current_player_id) ? anonBid.amount : 0;
-        const dbHighestAmount = currentHighest ? currentHighest.amount : 0;
-        const actualHighestBidAmount = Math.max(dbHighestAmount, anonAmount);
+        // From here until the bid is recorded nothing waits, so no other bid or
+        // sale can slip in between these checks and our bid.
+        state = getAuctionState(auctionId);
+        if (isSaleInProgress(auctionId) || Number(state.current_player_id) !== Number(playerId)) {
+            return res.status(409).json({ error: SALE_IN_PROGRESS_MESSAGE });
+        }
+        if (state.status !== 'LIVE') return res.status(400).json({ error: 'Auction is not live' });
+        if (state.bidding_locked === 1) return res.status(400).json({ error: 'Bidding is locked' });
+
+        const currentHighest = getTopBid(auctionId, playerId);
+        const actualHighestBidAmount = currentHighest ? Number(currentHighest.amount) : 0;
 
         // Optimistic Concurrency Control (Stale Bid Prevention)
         if (expectedHighestBidAmount !== undefined) {
@@ -272,7 +244,7 @@ router.post('/bid', async (req, res) => {
 
         // 4. Validation: Self-outbid
         // If highest bid is anonymous, any team can bid. Only block if the same team holds the highest real bid.
-        if (actualHighestBidAmount === dbHighestAmount && currentHighest && currentHighest.team_id === teamId) {
+        if (currentHighest && currentHighest.team_id === teamId) {
             return res.status(400).json({ error: 'You are already the highest bidder' });
         }
 
@@ -309,29 +281,17 @@ router.post('/bid', async (req, res) => {
             }
         }
 
-        // 6. Place Bid
-        const { data: newBid, error: insertError } = await supabase
-            .from('bids')
-            .insert([{
-                player_id: state.current_player_id,
-                team_id: teamId,
-                amount: amount,
-                auction_id: auctionId,
-                timestamp: new Date()
-            }])
-            .select('*')
-            .single();
-
-        if (insertError) throw insertError;
-
-        // Clear anonymous bid now that a real team bid exists
-        clearAdminAnonymousBid(auctionId);
-
-        // Flatten
+        // 6. Place bid: record it, tell every screen, then save it
         const bidToSend = {
-            ...newBid,
+            id: Date.now(),
+            player_id: playerId,
+            team_id: teamId,
+            amount: amount,
+            auction_id: auctionId,
+            timestamp: new Date().toISOString(),
             team_name: team.name // Use the validated team object
         };
+        const entry = pushBid(auctionId, playerId, bidToSend);
 
         // 7. Calculate new wallet balance info to return
         const committedAmount = amount; // Since we just become highest
@@ -343,11 +303,23 @@ router.post('/bid', async (req, res) => {
 
         io.of(`/auction/${auctionId}`).emit('bid-placed', {
             bid: bidToSend,
-            playerId: state.current_player_id,
+            playerId,
             previousBid: previousBidAmount,
             increment: increment
         });
-        io.of(`/auction/${auctionId}`).emit('bid-updated', { highestBid: bidToSend, playerId: state.current_player_id });
+        io.of(`/auction/${auctionId}`).emit('bid-updated', { highestBid: bidToSend, playerId });
+
+        try {
+            await persistEntry(auctionId, playerId, entry);
+        } catch (saveError) {
+            // Not saved: take the bid back so screens match what the owner is told
+            const wasLeading = getTopBid(auctionId, playerId) === bidToSend;
+            removeEntry(auctionId, playerId, entry);
+            if (wasLeading) {
+                io.of(`/auction/${auctionId}`).emit('bid-updated', { highestBid: getTopBid(auctionId, playerId), playerId });
+            }
+            throw saveError;
+        }
 
         res.json({
             success: true,

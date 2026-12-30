@@ -2,6 +2,7 @@ import express from 'express';
 import multer from 'multer';
 import { supabase } from '../supabaseClient.js';
 import { getAuctionState, getTradingWindowState } from '../auctionState.js';
+import { getLiveHighestBid } from '../bidLedger.js';
 import {
   normalizeMobile,
   processPlayerAvatarToWebp,
@@ -121,34 +122,7 @@ router.get('/current-bid', async (req, res) => {
       return res.json({ highestBid: null });
     }
 
-    let query = supabase
-      .from('bids')
-      .select('*')
-      .eq('player_id', state.current_player_id)
-      .order('amount', { ascending: false })
-      .limit(1);
-
-    query = query.eq('auction_id', auctionId);
-
-    const { data: bid, error: bidError } = await query.maybeSingle();
-    if (bidError) throw bidError;
-
-    let processedBid = null;
-    if (bid) {
-      const { data: team } = await supabase
-        .from('teams')
-        .select('name')
-        .eq('id', bid.team_id)
-        .eq('auction_id', auctionId)
-        .maybeSingle();
-
-      processedBid = {
-        ...bid,
-        team_name: team ? team.name : null
-      };
-    }
-
-    res.json({ highestBid: processedBid });
+    res.json({ highestBid: await getLiveHighestBid(auctionId, state.current_player_id) });
   } catch (err) {
     console.error('Error getting current bid (public):', err);
     res.status(500).json({ error: 'Database error' });

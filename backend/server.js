@@ -18,7 +18,9 @@ import { requireAuctionScope } from './middleware/auth.js';
 import bcrypt from 'bcrypt';
 import { supabase } from './supabaseClient.js';
 import { SupabaseSessionStore } from './supabaseSessionStore.js';
-import { refreshAuctionState, refreshAllAuctionStates, getAuctionState, getAdminAnonymousBid, pushVirtualBid, getVirtualHighestBid, getCachedCurrentPlayer, setCachedCurrentPlayer } from './auctionState.js';
+import { refreshAuctionState, refreshAllAuctionStates, getAuctionState, getCachedCurrentPlayer, setCachedCurrentPlayer, getCachedTeam } from './auctionState.js';
+import { ensureBidLedger, getLiveHighestBid, getTopBid, pushBid, isSaleInProgress, SALE_IN_PROGRESS_MESSAGE } from './bidLedger.js';
+import { isValidAdminSocketToken } from './utils/socketAuth.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -271,6 +273,14 @@ async function seedSuperAdmin() {
 // Handles connections to /auction/:auctionId
 const auctionNamespace = io.of(/^\/auction\/[a-zA-Z0-9_-]+$/);
 
+// Anyone may watch. Only sockets that present a valid admin token may send bids
+// or change display settings.
+auctionNamespace.use((socket, next) => {
+  const auctionId = socket.nsp.name.replace('/auction/', '');
+  socket.data.isAdmin = isValidAdminSocketToken(socket.handshake.auth?.token, auctionId);
+  next();
+});
+
 auctionNamespace.on('connection', (socket) => {
   const auctionId = socket.nsp.name.replace('/auction/', '');
   console.log(`[Socket] Client connected to auction namespace [${auctionId}]:`, socket.id);
@@ -300,63 +310,8 @@ auctionNamespace.on('connection', (socket) => {
         if (player) {
           socket.emit('player-loaded', { player });
 
-          // ── Check in-memory virtual highest bid first (optimistic bidding) ──
-          const vBid = getVirtualHighestBid(auctionId);
-          if (vBid && vBid.player_id === state.current_player_id) {
-            socket.emit('bid-updated', { highestBid: vBid });
-          } else {
-            const { data: bid } = await supabase
-              .from('bids')
-              .select('*')
-              .eq('player_id', state.current_player_id)
-              .eq('auction_id', auctionId)
-              .order('amount', { ascending: false })
-              .limit(1)
-              .maybeSingle();
-
-            let processedBid = null;
-            if (bid) {
-              let teamName = '';
-              if (bid.team_id) {
-                const { data: team } = await supabase
-                  .from('teams')
-                  .select('name')
-                  .eq('id', bid.team_id)
-                  .eq('auction_id', auctionId)
-                  .maybeSingle();
-                if (team) teamName = team.name;
-              }
-
-              processedBid = { ...bid, team_name: teamName };
-
-              // Check if there's a higher in-memory anonymous bid
-              const anonBid = getAdminAnonymousBid(auctionId);
-              if (anonBid.playerId === state.current_player_id && anonBid.amount > processedBid.amount) {
-                processedBid = {
-                  ...processedBid,
-                  amount: anonBid.amount,
-                  team_id: null,
-                  team_name: ''
-                };
-              }
-
-              socket.emit('bid-updated', { highestBid: processedBid });
-            } else {
-              const anonBid = getAdminAnonymousBid(auctionId);
-              if (anonBid.playerId === state.current_player_id && anonBid.amount > 0) {
-                socket.emit('bid-updated', {
-                  highestBid: {
-                    id: Date.now(),
-                    player_id: state.current_player_id,
-                    team_id: null,
-                    amount: anonBid.amount,
-                    team_name: '',
-                    timestamp: new Date()
-                  }
-                });
-              }
-            }
-          }
+          const highestBid = await getLiveHighestBid(auctionId, state.current_player_id);
+          if (highestBid) socket.emit('bid-updated', { highestBid });
         }
       }
 
@@ -377,46 +332,75 @@ auctionNamespace.on('connection', (socket) => {
   // The server validates the bid against in-memory auction state and
   // rebroadcasts 'bid-placed' to ALL clients instantly (~1-5ms vs 300-800ms).
   // The actual DB write (amount + team) only happens when SOLD is clicked.
-  socket.on('place-admin-bid', (data) => {
+  // `ack` tells the admin screen if the bid was refused, and why.
+  socket.on('place-admin-bid', async (data, ack) => {
+    const reply = (result) => { if (typeof ack === 'function') ack(result); };
+    const refuse = (error, code) => reply({ ok: false, error, code });
     try {
-      const { teamId, amount, teamName, playerId, previousBid, increment } = data || {};
+      if (!socket.data.isAdmin) return refuse('Admin login required', 'UNAUTHORIZED');
+
+      const { teamId, playerId, previousBid, increment } = data || {};
+      const amount = Number(data?.amount);
+      if (!teamId || !Number.isFinite(amount) || amount <= 0) return refuse('Invalid bid');
+
+      const livePlayerId = getAuctionState(auctionId)?.current_player_id;
+      if (!livePlayerId || Number(playerId) !== Number(livePlayerId)) return refuse('This player is no longer on auction');
+
+      // Team name comes from our own data, never from the browser
+      let team = getCachedTeam(auctionId, teamId);
+      if (!team) {
+        const { data: fetched } = await supabase
+          .from('teams').select('name').eq('id', teamId).eq('auction_id', auctionId).maybeSingle();
+        team = fetched;
+      }
+      if (!team) return refuse('Team not found');
+      await ensureBidLedger(auctionId, livePlayerId);
+
+      // Final checks and the bid itself run with no waiting in between
       const state = getAuctionState(auctionId);
+      if (isSaleInProgress(auctionId)) return refuse(SALE_IN_PROGRESS_MESSAGE);
+      if (state.status !== 'LIVE') return refuse('Auction is not live');
+      if (Number(state.current_player_id) !== Number(playerId)) return refuse('This player is no longer on auction');
+      const top = getTopBid(auctionId, playerId);
+      if (top && amount <= Number(top.amount)) return refuse(`Bid must be higher than the current bid of ${top.amount}`);
 
-      // Basic guard rails — prevent clearly invalid bids from being broadcast
-      if (!state || state.status !== 'LIVE' || !state.current_player_id) return;
-      if (!teamId || !amount || amount <= 0) return;
-      if (Number(playerId) !== Number(state.current_player_id)) return;
-
-      // Build the virtual bid object (mirrors what the HTTP endpoint used to return)
-      const virtualBid = {
-        id: Date.now(),             // virtual id — not a real DB row
+      const bid = {
+        id: Date.now(),             // memory-only id — not a DB row
         player_id: state.current_player_id,
-        team_id: teamId,
-        team_name: teamName || '',
-        amount: amount,
+        team_id: Number(teamId),
+        team_name: team.name || '',
+        amount,
         timestamp: new Date().toISOString()
       };
-
-      // Push to in-memory bid stack for this auction
-      pushVirtualBid(auctionId, virtualBid);
+      pushBid(auctionId, state.current_player_id, bid);
 
       // Broadcast to everyone in this auction namespace (host, owners, overlay, admin)
       socket.nsp.emit('bid-placed', {
-        bid: virtualBid,
-        highestBid: virtualBid,
+        bid,
+        highestBid: bid,
         increment: increment || 0,
         playerId: state.current_player_id,
         previousBid: previousBid || 0
       });
+      reply({ ok: true });
     } catch (err) {
       console.error(`[Socket:${auctionId}] Error in place-admin-bid:`, err);
+      refuse('Server error. Please try the bid again.');
     }
   });
   // ───────────────────────────────────────────────────────────────────────────
 
   // Relay Host UI display toggles to Overlay in real-time & persist
-  socket.on('ui-toggles-changed', async (data) => {
-    if (!data || typeof data !== 'object') return;
+  socket.on('ui-toggles-changed', async (input, ack) => {
+    if (!socket.data.isAdmin) {
+      if (typeof ack === 'function') ack({ ok: false, error: 'Admin login required' });
+      return;
+    }
+    const data = {};
+    for (const key of ['showAge', 'showCategory', 'showSerialNo']) {
+      if (typeof input?.[key] === 'boolean') data[key] = input[key];
+    }
+    if (Object.keys(data).length === 0) return;
     try {
       const state = getAuctionState(auctionId);
       if (state) {

@@ -1,4 +1,5 @@
 import React from 'react';
+import FitText from './FitText';
 
 const FMT = (n) => Number(n || 0).toLocaleString('en-IN');
 
@@ -30,15 +31,17 @@ export default function ThemeBlackGold({
       <div className="relative z-10 flex-1 flex flex-col lg:flex-row items-center lg:items-stretch min-h-0 w-full max-w-7xl lg:max-w-none mx-auto p-4 sm:p-6 lg:p-0 gap-6 lg:gap-0">
 
         {/* LEFT: ezAuction logo + Player Info (centered within left column) */}
-        <div className="w-full lg:w-[35%] flex flex-col justify-between items-center text-center py-2 lg:py-4 xl:py-6 px-4 lg:px-8 shrink-0">
+        <div className="w-full lg:w-[33%] min-w-0 flex flex-col justify-between items-center text-center py-2 lg:py-4 xl:py-6 px-4 lg:px-8 shrink-0">
           {/* Logo */}
           <img src="/ezauction.png" alt="ezAuction" className="h-12 sm:h-14 md:h-16 lg:h-20 xl:h-24 object-contain self-center mb-2 lg:mb-3 drop-shadow-lg" />
 
           {/* Name — scaled nicely & centered */}
           <div className="flex-1 flex flex-col justify-center items-center gap-2 w-full">
-            <h1 className="font-black uppercase text-white leading-[1.0] drop-shadow-2xl text-center" style={{ fontSize: 'clamp(1.85rem, 5vw, 3.8rem)', letterSpacing: '-0.02em' }}>
+            <h1 className="w-full m-0">
+              <FitText text={currentPlayer?.name || ''} maxPx={108} vw={window.innerWidth < 1024 ? 9 : 5.6} maxVh={32} className="font-black uppercase text-white leading-[1.0] drop-shadow-2xl text-center" style={{ letterSpacing: '-0.02em' }}>
               <span className="block">{firstName}</span>
               {lastName && <span className="block text-[#ECC867]">{lastName}</span>}
+              </FitText>
             </h1>
 
             {/* Role & Category (side by side on same level) */}
@@ -89,7 +92,7 @@ export default function ThemeBlackGold({
         </div>
 
         {/* CENTER: Player Image with Stage-Lit Radial Spotlight */}
-        <div className="w-full lg:flex-1 relative flex items-center justify-center translate-x-0 lg:-translate-x-6 xl:-translate-x-12 p-2 sm:p-4 lg:p-5 overflow-visible lg:overflow-hidden shrink-0">
+        <div className="w-full lg:flex-1 min-w-0 relative flex items-center justify-center p-2 sm:p-4 lg:p-5 overflow-visible lg:overflow-hidden shrink-0">
           {/* Ambient stage spotlight behind player */}
           <div className="absolute w-[280px] h-[280px] sm:w-[380px] sm:h-[380px] lg:w-[520px] lg:h-[520px] rounded-full blur-[70px] sm:blur-[90px] lg:blur-[110px] pointer-events-none opacity-25"
             style={{ background: 'radial-gradient(circle, #ECC867 0%, #D4AF37 40%, transparent 70%)' }}
@@ -108,36 +111,40 @@ export default function ThemeBlackGold({
         </div>
 
         {/* RIGHT: High-Contrast Bid Section inside Dedicated Glass Card */}
-        <div className="w-full lg:w-[28%] max-w-md lg:max-w-none flex flex-col justify-center items-center px-4 sm:px-6 lg:px-8 py-3 lg:py-8 relative z-20 shrink-0">
+        <div className="w-full lg:w-[34%] min-w-0 max-w-md lg:max-w-none flex flex-col justify-center items-center px-4 sm:px-6 lg:px-8 py-3 lg:py-8 relative z-20 shrink-0">
           <div className="w-full bg-[#121212]/95 border-2 border-[#D4AF37]/50 rounded-2xl sm:rounded-3xl p-4 sm:p-6 lg:p-8 backdrop-blur-3xl shadow-[0_0_35px_rgba(212,175,55,0.25)] lg:shadow-[0_0_50px_rgba(212,175,55,0.3)] flex flex-col items-center gap-2 text-center">
             <span className="text-[#ECC867] text-xs md:text-sm font-black uppercase tracking-[0.25em] sm:tracking-[0.3em]">
               CURRENT BID
             </span>
 
-            <div
+            <FitText
+              text={`₹${FMT(currentBid)}`}
+              maxPx={124}
+              vw={window.innerWidth < 1024 ? 13 : 6.4}
               className={`font-black font-mono text-[#FFDF78] leading-none drop-shadow-[0_4px_20px_rgba(255,223,120,0.45)] transition-transform duration-200 ${bidFlash ? 'scale-110' : ''}`}
-              style={{ fontSize: 'clamp(2.2rem, 5.5vw, 4.8rem)' }}
-            >
-              ₹{FMT(currentBid)}
-            </div>
+            />
 
             <div className="mt-2 sm:mt-3 min-h-[60px] sm:min-h-[70px] flex flex-col items-center justify-center w-full">
               {highestBid ? (
-                <div className="animate-team-bounce flex items-center gap-3 sm:gap-3.5 bg-gradient-to-r from-[#ECC867]/25 via-[#ECC867]/15 to-[#ECC867]/5 border-2 border-[#ECC867] px-3.5 py-2 sm:px-4 sm:py-2.5 rounded-xl lg:rounded-2xl w-full shadow-[0_0_25px_rgba(236,200,103,0.35)]">
+                <div className="animate-team-bounce flex flex-col items-center gap-2 lg:gap-3 bg-gradient-to-r from-[#ECC867]/25 via-[#ECC867]/15 to-[#ECC867]/5 border-2 border-[#ECC867] px-4 py-4 lg:px-5 lg:py-5 rounded-xl lg:rounded-2xl w-full shadow-[0_0_25px_rgba(236,200,103,0.35)]">
                   {winningTeam?.logo ? (
                     <img src={getImageUrl(winningTeam.logo)} alt={highestBid.team_name}
-                      className="w-14 h-14 sm:w-16 sm:h-16 md:w-20 md:h-20 rounded-xl object-contain p-0.5 border-2 border-[#ECC867] shadow-xl shrink-0 bg-black/40"
+                      className="w-24 h-24 sm:w-28 sm:h-28 lg:w-[clamp(110px,22vh,250px)] lg:h-[clamp(110px,22vh,250px)] rounded-xl object-contain p-0.5 border-2 border-[#ECC867] shadow-xl shrink-0 bg-black/40"
                       onError={e => { e.target.style.display = 'none'; }} />
                   ) : (
-                    <div className="w-14 h-14 sm:w-16 sm:h-16 md:w-20 md:h-20 rounded-xl flex items-center justify-center font-black text-2xl sm:text-3xl text-[#080808] bg-[#ECC867] shrink-0 shadow-lg">
+                    <div className="w-24 h-24 sm:w-28 sm:h-28 lg:w-[clamp(110px,22vh,250px)] lg:h-[clamp(110px,22vh,250px)] rounded-xl flex items-center justify-center font-black text-5xl lg:text-7xl text-[#080808] bg-[#ECC867] shrink-0 shadow-lg">
                       {(highestBid.team_name || 'T').charAt(0)}
                     </div>
                   )}
-                  <div className="flex flex-col text-left min-w-0 flex-1 justify-center">
-                    <span className="text-[#ECC867] text-[10px] md:text-xs font-black uppercase tracking-[0.25em]">HIGHEST BIDDER</span>
-                    <span className="text-white font-black text-sm md:text-base leading-tight uppercase tracking-wide break-words">
-                      {highestBid.team_name}
-                    </span>
+                  <div className="flex flex-col items-center text-center w-full min-w-0 gap-1">
+                    <span className="text-[#ECC867] text-xs md:text-sm lg:text-base font-black uppercase tracking-[0.25em]">HIGHEST BIDDER</span>
+                    <FitText
+                      text={highestBid.team_name || ''}
+                      maxPx={68}
+                      vw={window.innerWidth < 1024 ? 7 : 3.6}
+                      maxVh={17}
+                      className="text-white font-black leading-[1.05] uppercase"
+                    />
                   </div>
                 </div>
               ) : (

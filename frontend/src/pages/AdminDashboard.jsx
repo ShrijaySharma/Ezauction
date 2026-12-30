@@ -241,6 +241,12 @@ function AdminDashboard({ user }) {
 
     console.log('AdminDashboard mounted');
     const newSocket = io(getSocketUrl(auctionId), {
+      // Proves this socket belongs to a logged-in admin; fetched again on every reconnect
+      auth: (cb) => {
+        adminService.getSocketToken()
+          .then(token => cb({ token }))
+          .catch(() => cb({}));
+      },
       // Start with polling (always works through proxies/firewalls), then upgrade
       // to WebSocket automatically. This prevents the "stuck" state that happens
       // when WebSocket is tried first and silently fails on Render.com under load.
@@ -779,7 +785,9 @@ function AdminDashboard({ user }) {
 
   // ── Display Settings toggle — emits via socket → server persists → all clients updated ──
   const handleUiToggle = (key, value) => {
-    socket?.emit('ui-toggles-changed', { [key]: value });
+    socket?.emit('ui-toggles-changed', { [key]: value }, (res) => {
+      if (res && !res.ok) alert('Could not change display setting. Please refresh the page and try again.');
+    });
     // State update is handled by the 'ui-toggles-updated' socket listener (server echoes back to all)
   };
 
@@ -1229,6 +1237,14 @@ function AdminDashboard({ user }) {
     const prevAmount = highestBid ? highestBid.amount : currentPlayer.base_price;
     const increment = bidAmount - prevAmount;
 
+    const placeOverHttp = async () => {
+      try {
+        await adminService.adminPlaceBid(teamId, bidAmount);
+      } catch (error) {
+        alert('Error placing bid: ' + (error.response?.data?.error || error.message));
+      }
+    };
+
     // Fast path: emit via socket (0ms, zero DB latency, instant broadcast to all dashboards)
     if (socket && socket.connected) {
       socket.emit('place-admin-bid', {
@@ -1238,14 +1254,18 @@ function AdminDashboard({ user }) {
         playerId: currentPlayer.id,
         previousBid: prevAmount,
         increment
+      }, (res) => {
+        if (!res || res.ok) return;
+        if (res.code === 'UNAUTHORIZED') {
+          placeOverHttp(); // socket connected without its token — use the logged-in request instead
+        } else {
+          setSaleToast(`⚠ Bid not placed: ${res.error}`);
+          setTimeout(() => setSaleToast(null), 3500);
+        }
       });
     } else {
       // Fallback if socket is temporarily reconnecting
-      try {
-        await adminService.adminPlaceBid(teamId, bidAmount);
-      } catch (error) {
-        alert('Error placing bid: ' + (error.response?.data?.error || error.message));
-      }
+      await placeOverHttp();
     }
   };
 
@@ -2807,7 +2827,7 @@ function AdminDashboard({ user }) {
                         value={playerForm.base_price}
                         onChange={(e) => setPlayerForm({ ...playerForm, base_price: e.target.value })}
                         className="w-full px-4 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white"
-                        placeholder="1000000"
+                        placeholder="100000"
                         min="0"
                         step="1000"
                       />
@@ -2963,7 +2983,7 @@ function AdminDashboard({ user }) {
                         value={teamForm.budget}
                         onChange={(e) => setTeamForm({ ...teamForm, budget: e.target.value })}
                         className="w-full px-4 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white"
-                        placeholder="1000000 (default)"
+                        placeholder="100000 (default)"
                         min="0"
                         step="1000"
                       />

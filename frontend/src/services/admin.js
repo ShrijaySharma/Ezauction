@@ -6,6 +6,11 @@ export const clearAuctionData = async () => {
   return response.data;
 };
 
+export const getSocketToken = async () => {
+  const response = await api.get('/admin/socket-token');
+  return response.data.token;
+};
+
 export const getAuctionState = async () => {
   const response = await api.get('/admin/auction-state');
   return response.data;

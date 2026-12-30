@@ -78,7 +78,7 @@ export default function HostTeamsView({ teamPurses, themeKey, getImageUrl }) {
       <div className="relative z-10 flex flex-1 min-h-0 gap-4 px-4 md:px-6 pb-5">
 
         {/* Left — Team selector */}
-        <div className="flex flex-col gap-2 overflow-y-auto scrollbar-none shrink-0" style={{ width: '220px' }}>
+        <div className="flex flex-col gap-2 overflow-y-auto scrollbar-none shrink-0" style={{ width: 'clamp(180px, 18vw, 340px)' }}>
           {teamPurses.map((team, i) => {
             const isActive = activeId === team.id;
             return (
@@ -95,18 +95,18 @@ export default function HostTeamsView({ teamPurses, themeKey, getImageUrl }) {
               >
                 {team.logo ? (
                   <img src={getImageUrl(team.logo)} alt={team.name}
-                    className="w-10 h-10 rounded-xl object-cover shrink-0"
+                    className="w-14 h-14 xl:w-16 xl:h-16 rounded-xl object-contain shrink-0"
                     style={{ border: `1.5px solid ${isActive ? tk.accent : 'rgba(255,255,255,0.1)'}` }}
                     onError={e => { e.target.style.display = 'none'; }} />
                 ) : (
-                  <div className="w-10 h-10 rounded-xl shrink-0 flex items-center justify-center font-black"
-                    style={{ background: `${tk.accent}20`, color: tk.accent, fontSize: '1.1rem' }}>
+                  <div className="w-14 h-14 xl:w-16 xl:h-16 rounded-xl shrink-0 flex items-center justify-center font-black"
+                    style={{ background: `${tk.accent}20`, color: tk.accent, fontSize: '1.7rem' }}>
                     {(team.name || 'T').charAt(0)}
                   </div>
                 )}
                 <div className="flex-1 min-w-0">
-                  <div className="font-black text-xs truncate" style={{ color: tk.isLight ? '#061E4E' : '#FFF' }}>{team.name}</div>
-                  <div className="text-[10px] font-bold opacity-60 mt-0.5" style={{ color: tk.isLight ? '#061E4E' : '#FFF' }}>
+                  <div className="font-black text-base xl:text-lg leading-tight break-words line-clamp-2" style={{ color: tk.isLight ? '#061E4E' : '#FFF' }}>{team.name}</div>
+                  <div className="text-xs font-bold opacity-70 mt-0.5" style={{ color: tk.isLight ? '#061E4E' : '#FFF' }}>
                     {(team.players || []).length} players
                   </div>
                 </div>
@@ -126,17 +126,17 @@ export default function HostTeamsView({ teamPurses, themeKey, getImageUrl }) {
             <div className="flex items-center gap-4 px-6 py-4">
               {displayTeam.logo ? (
                 <img src={getImageUrl(displayTeam.logo)} alt={displayTeam.name}
-                  className="w-16 h-16 rounded-2xl object-cover shadow-xl"
+                  className="w-24 h-24 xl:w-28 xl:h-28 rounded-2xl object-contain shadow-xl"
                   style={{ border: `2px solid ${tk.accent}60` }}
                   onError={e => { e.target.style.display = 'none'; }} />
               ) : (
-                <div className="w-16 h-16 rounded-2xl flex items-center justify-center font-black text-3xl"
+                <div className="w-24 h-24 xl:w-28 xl:h-28 rounded-2xl flex items-center justify-center font-black text-5xl"
                   style={{ background: `${tk.accent}20`, color: tk.accent }}>
                   {(displayTeam.name || 'T').charAt(0)}
                 </div>
               )}
               <div className="flex-1 min-w-0">
-                <h3 className="font-black text-xl md:text-2xl truncate" style={{ color: tk.isLight ? '#061E4E' : '#FFFFFF' }}>
+                <h3 className="font-black text-3xl xl:text-5xl leading-tight break-words line-clamp-2" style={{ color: tk.isLight ? '#061E4E' : '#FFFFFF' }}>
                   {displayTeam.name}
                 </h3>
                 <div className="flex items-center gap-4 mt-1 flex-wrap">

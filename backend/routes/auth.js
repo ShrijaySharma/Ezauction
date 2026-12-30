@@ -2,11 +2,12 @@
 import express from 'express';
 import bcrypt from 'bcrypt';
 import { supabase } from '../supabaseClient.js';
+import { loginRateLimit } from '../utils/loginRateLimit.js';
 
 const router = express.Router({ mergeParams: true });
 
 // Login endpoint
-router.post('/login', async (req, res) => {
+router.post('/login', loginRateLimit, async (req, res) => {
   const { username, password } = req.body;
   const targetAuctionId = req.params.auctionId || req.body.auctionId || null;
 

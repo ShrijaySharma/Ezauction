@@ -3,7 +3,9 @@ import bcrypt from 'bcrypt';
 import multer from 'multer';
 import { supabase } from '../supabaseClient.js';
 import { requireSuperAdmin } from '../middleware/auth.js';
-import { refreshAuctionState, clearAdminAnonymousBid, resetTradingWindowState, clearCachedCurrentPlayer, clearTeamBudgetCache, clearPendingPlayersCache } from '../auctionState.js';
+import { refreshAuctionState, resetTradingWindowState, clearCachedCurrentPlayer, clearTeamBudgetCache, clearPendingPlayersCache } from '../auctionState.js';
+import { resetBidLedger } from '../bidLedger.js';
+import { loginRateLimit } from '../utils/loginRateLimit.js';
 import {
   getDefaultFormConfig,
   sanitizeQuestions,
@@ -50,7 +52,7 @@ function generatePassword(len = 10) {
 }
 
 // ── Super Admin Login ──────────────────────────────────────────────────────────
-router.post('/login', async (req, res) => {
+router.post('/login', loginRateLimit, async (req, res) => {
   const { username, password } = req.body;
   if (!username || !password) return res.status(400).json({ error: 'Username and password required' });
 
@@ -256,7 +258,7 @@ router.post('/auctions/:auctionId/reset', async (req, res) => {
         .eq('id', auctionId);
     }
 
-    clearAdminAnonymousBid(auctionId);
+    resetBidLedger(auctionId);
     resetTradingWindowState(auctionId);
     clearCachedCurrentPlayer(auctionId);
     clearTeamBudgetCache(auctionId);
@@ -319,7 +321,7 @@ router.delete('/auctions/:auctionId', async (req, res) => {
 
     const { error } = await supabase.from('auctions').delete().eq('id', auctionId);
     if (error) throw error;
-    clearAdminAnonymousBid(auctionId);
+    resetBidLedger(auctionId);
     resetTradingWindowState(auctionId);
     clearCachedCurrentPlayer(auctionId);
     clearTeamBudgetCache(auctionId);

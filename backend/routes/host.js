@@ -1,6 +1,7 @@
 import express from 'express';
 import { supabase } from '../supabaseClient.js';
-import { getAuctionState, getAdminAnonymousBid, getCachedCurrentPlayer, setCachedCurrentPlayer } from '../auctionState.js';
+import { getAuctionState, getCachedCurrentPlayer, setCachedCurrentPlayer } from '../auctionState.js';
+import { getLiveHighestBid } from '../bidLedger.js';
 
 const router = express.Router({ mergeParams: true });
 
@@ -46,11 +47,8 @@ router.get('/current-info', async (req, res) => {
       const playerPromise = cachedPlayer
         ? Promise.resolve({ data: cachedPlayer, error: null })
         : supabase.from('players').select('*').eq('id', currentPlayerId).eq('auction_id', auctionId).single();
-      const qBid = supabase.from('bids').select('*').eq('player_id', currentPlayerId).eq('auction_id', auctionId)
-        .order('amount', { ascending: false }).limit(1).maybeSingle();
-
       promises.push(playerPromise);
-      promises.push(qBid);
+      promises.push(getLiveHighestBid(auctionId, currentPlayerId));
     }
 
     const results = await Promise.all(promises);
@@ -71,7 +69,7 @@ router.get('/current-info', async (req, res) => {
 
     if (currentPlayerId) {
       const playerResult = results[3];
-      const bidResult = results[4];
+      highestBid = results[4];
 
       if (playerResult.error) {
         console.error('Error fetching current player for host:', playerResult.error);
@@ -81,33 +79,7 @@ router.get('/current-info', async (req, res) => {
         currentBid = player.base_price;
       }
 
-      if (bidResult && bidResult.data) {
-        const b = bidResult.data;
-        const { data: bidTeam } = await supabase.from('teams').select('name').eq('id', b.team_id).eq('auction_id', auctionId).maybeSingle();
-
-        highestBid = {
-          ...b,
-          team_name: bidTeam ? bidTeam.name : null,
-          team_id: b.team_id
-        };
-        currentBid = b.amount;
-      }
-
-      // Check running anonymous bid
-      const anonBid = getAdminAnonymousBid(auctionId);
-      if (anonBid.amount > 0 && anonBid.playerId === currentPlayerId) {
-        if (anonBid.amount > currentBid) {
-          highestBid = {
-            id: -1,
-            player_id: currentPlayerId,
-            team_id: null,
-            amount: anonBid.amount,
-            team_name: '',
-            timestamp: new Date()
-          };
-          currentBid = anonBid.amount;
-        }
-      }
+      if (highestBid) currentBid = highestBid.amount;
     }
 
     res.json({

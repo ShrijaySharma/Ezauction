@@ -31,7 +31,7 @@ CREATE TABLE IF NOT EXISTS public.teams (
   owner_id bigint,
   owner_name text,
   logo text,
-  budget numeric default 1000000,
+  budget numeric default 100000,
   bidding_locked integer default 0,
   access_code text,
   plain_password text,

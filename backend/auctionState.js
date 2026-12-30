@@ -3,7 +3,6 @@ import { supabase } from './supabaseClient.js';
 // ─── Per-auction state caches (Map keyed by auctionId) ───────────────────────
 const auctionStateCaches = new Map();        // auctionId → auction_state row
 const tradingWindowStates = new Map();       // auctionId → { isOpen, trades[] }
-const adminAnonymousBids = new Map();        // auctionId → { amount, playerId }
 const currentPlayerCaches = new Map();       // auctionId → current player object (full row)
 const teamBudgetCaches = new Map();          // auctionId → Map(teamId → { budget, name, logo })
 const teamCacheVersions = new Map();         // auctionId → monotonic counter guarding warmTeamCache
@@ -179,46 +178,7 @@ export function resetTradingWindowState(auctionId) {
     tradingWindowStates.set(auctionId, { isOpen: false, trades: [] });
 }
 
-// ─── Admin Anonymous Bid (per auction, in-memory only) ────────────────────────
-
-export function getAdminAnonymousBid(auctionId) {
-    return adminAnonymousBids.get(auctionId) ?? { amount: 0, playerId: null };
-}
-
-export function setAdminAnonymousBid(auctionId, amount, playerId) {
-    adminAnonymousBids.set(auctionId, { amount, playerId });
-}
-
-export function clearAdminAnonymousBid(auctionId) {
-    adminAnonymousBids.set(auctionId, { amount: 0, playerId: null });
-}
-
-// ─── In-Memory Virtual Bid Stack (per auction, for optimistic admin bidding) ──
-const auctionBidStacks = new Map(); // auctionId → Array of virtual bids
-
-export function pushVirtualBid(auctionId, bid) {
-    const stack = auctionBidStacks.get(auctionId) || [];
-    stack.push(bid);
-    auctionBidStacks.set(auctionId, stack);
-}
-
-export function popVirtualBid(auctionId) {
-    const stack = auctionBidStacks.get(auctionId) || [];
-    if (stack.length === 0) return null;
-    stack.pop();
-    const top = stack.length > 0 ? stack[stack.length - 1] : null;
-    const previous = stack.length > 1 ? stack[stack.length - 2] : null;
-    return { top, previous };
-}
-
-export function getVirtualHighestBid(auctionId) {
-    const stack = auctionBidStacks.get(auctionId) || [];
-    return stack.length > 0 ? stack[stack.length - 1] : null;
-}
-
-export function clearVirtualBids(auctionId) {
-    auctionBidStacks.delete(auctionId);
-}
+// Live bids (owner, admin and anonymous) are kept in bidLedger.js
 
 // ─── Current Player Cache (per auction, full player row) ──────────────────────
 export function setCachedCurrentPlayer(auctionId, player) {

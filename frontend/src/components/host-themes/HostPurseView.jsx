@@ -118,20 +118,20 @@ export default function HostPurseView({ teamPurses, playerStats = { sold: 0, uns
                   <div className="flex items-center gap-3">
                     {team.logo ? (
                       <img src={getImageUrl(team.logo)} alt={team.name}
-                        className="w-14 h-14 rounded-2xl object-cover shadow-lg shrink-0"
+                        className="w-20 h-20 xl:w-24 xl:h-24 rounded-2xl object-contain shadow-lg shrink-0"
                         style={{ border: `2px solid ${tk.accent}50` }}
                         onError={e => { e.target.style.display = 'none'; }} />
                     ) : (
-                      <div className="w-14 h-14 rounded-2xl shrink-0 flex items-center justify-center font-black text-xl shadow-lg"
+                      <div className="w-20 h-20 xl:w-24 xl:h-24 rounded-2xl shrink-0 flex items-center justify-center font-black text-4xl shadow-lg"
                         style={{ background: `${tk.accent}20`, border: `2px solid ${tk.accent}40`, color: tk.accent }}>
                         {(team.name || 'T').charAt(0)}
                       </div>
                     )}
                     <div className="min-w-0 flex-1">
-                      <div className="font-black text-sm md:text-base truncate" style={{ color: tk.isLight ? '#061E4E' : '#FFFFFF' }}>
+                      <div className="font-black text-xl md:text-2xl leading-tight break-words line-clamp-2" style={{ color: tk.isLight ? '#061E4E' : '#FFFFFF' }}>
                         {team.name}
                       </div>
-                      <div className="text-xs font-bold mt-0.5 opacity-60" style={{ color: tk.isLight ? '#061E4E' : '#FFFFFF' }}>
+                      <div className="text-sm font-bold mt-1 opacity-70" style={{ color: tk.isLight ? '#061E4E' : '#FFFFFF' }}>
                         {team.playersBought || 0} players bought
                       </div>
                     </div>

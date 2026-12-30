@@ -223,8 +223,8 @@ function HostDashboard({ user }) {
         setCurrentBid(data.highestBid.amount);
       } else {
         setHighestBid(null);
-        // Reset to base price directly — no API call
-        setCurrentBid(prev => 0); // Will be corrected by player-loaded or reconnect
+        // No bids left — back to base price
+        setCurrentBid(currentPlayerRef.current?.base_price || 0);
       }
     });
 
@@ -315,7 +315,8 @@ function HostDashboard({ user }) {
         purseRefreshTimer = null;
         loadTeamPurses();
         loadTeams();
-        loadCurrentInfo();
+        // Counters only: a live bid on screen must never be overwritten by this refresh
+        loadCurrentInfo({ statsOnly: true });
       }, delayMs);
     };
 
@@ -448,9 +449,13 @@ function HostDashboard({ user }) {
     };
   }, []);
 
-  const loadCurrentInfo = async () => {
+  const loadCurrentInfo = async ({ statsOnly = false } = {}) => {
     try {
       const data = await hostService.getCurrentInfo();
+      if (statsOnly) {
+        if (data.stats) setPlayerStats(data.stats);
+        return;
+      }
       // console.log('Loaded current info:', data);
 
       setCurrentPlayer(data.player);

@@ -107,6 +107,14 @@ function PublicLive() {
                 setCurrentBid(data.highestBid.amount);
                 setLeadingTeam(data.highestBid.team_name);
                 flashBid();
+            } else {
+                // Last bid undone — back to base price
+                setHighestBid(null);
+                setLeadingTeam(null);
+                setCurrentPlayer(prev => {
+                    setCurrentBid(prev?.base_price || 0);
+                    return prev;
+                });
             }
         });
 

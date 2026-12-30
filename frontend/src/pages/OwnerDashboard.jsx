@@ -60,11 +60,14 @@ function OwnerDashboard({ user }) {
   const [previewImage, setPreviewImage] = useState(null);
 
   const isLeadingRef = useRef(false);
+  const currentPlayerRef = useRef(null);
   const totalBudgetRef = useRef(0);
 
   useEffect(() => {
      isLeadingRef.current = highestBid?.team_id === user.teamId;
   }, [highestBid, user.teamId]);
+
+  useEffect(() => { currentPlayerRef.current = currentPlayer; }, [currentPlayer]);
 
   useEffect(() => {
      totalBudgetRef.current = totalBudget;
@@ -185,12 +188,13 @@ function OwnerDashboard({ user }) {
              setWalletBalance(totalBudgetRef.current);
           }
       } else {
-          // Bid undone — reset to base price directly
+          // Last bid undone — back to base price, nothing committed
+          const basePrice = currentPlayerRef.current?.base_price || 0;
           setHighestBid(null);
-          setCurrentBid(prev => {
-            // Use currentPlayer ref-safe approach
-            return 0; // Will be corrected by player-loaded or reconnect
-          });
+          setCurrentBid(basePrice);
+          setPreviousBid(basePrice);
+          setCommittedAmount(0);
+          setWalletBalance(totalBudgetRef.current);
       }
     });
 
